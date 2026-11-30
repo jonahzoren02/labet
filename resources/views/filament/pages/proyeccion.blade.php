@@ -126,6 +126,15 @@
             <x-slot name="description">
                 Ingresa el porcentaje de crecimiento o ajusta directamente la cantidad proyectada por cada producto.
             </x-slot>
+            <x-slot name="afterHeader">
+                <x-filament::badge color="info" size="lg">
+                    Base: {{ $this->meses[$this->mes_origen] }} {{ $this->anio_origen }}
+                </x-filament::badge>
+                <x-filament::icon icon="heroicon-m-arrow-right" style="width: 1rem; height: 1rem; opacity: 0.6;" />
+                <x-filament::badge color="success" size="lg">
+                    Proyectado a: {{ $this->meses[$this->mes_origen] }} {{ $this->anio_origen + 1 }}
+                </x-filament::badge>
+            </x-slot>
 
             <div style="overflow-x: auto; margin: -1rem; margin-top: 0.5rem;">
                 <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">

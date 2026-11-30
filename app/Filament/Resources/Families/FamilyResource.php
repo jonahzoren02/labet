@@ -17,6 +17,11 @@ use UnitEnum;
 
 class FamilyResource extends Resource
 {
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->hasRole('admin');
+    }
+
     protected static ?string $model = Family::class;
 
     protected static ?string $modelLabel = 'Familia';

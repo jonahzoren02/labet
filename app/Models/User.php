@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Filament\Panel;
+use App\Models\Seller;
 
 
 class User extends Authenticatable implements FilamentUser
@@ -22,7 +23,7 @@ class User extends Authenticatable implements FilamentUser
      *
      * @var array<int,string>
      */
-    protected $fillable = ['name', 'email', 'password', 'seller_id'];
+    protected $fillable = ['name', 'email', 'password', 'seller_id', 'role'];
 
     /**
      * Attributes that should be hidden for arrays / JSON.
@@ -46,14 +47,8 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        // --------------------------------------------------------------
-        // Aquí decides quién puede entrar al panel.
-        // Ejemplo 1 – solo usuarios con email del dominio corporativo:
-        // return str_ends_with($this->email, '@yourdomain.com') && $this->hasVerifiedEmail();
-        // Ejemplo 2 – usando Spatie roles:
-        // return $this->hasRole('admin');
-        // Ejemplo 3 – acceso total (desarrollo / testing):
-        return true;
+        // Allow access only for admin and seller roles.
+        return $this->hasRole(['admin', 'seller']);
     }
 
 
@@ -63,5 +58,14 @@ class User extends Authenticatable implements FilamentUser
     public function seller(): BelongsTo
     {
         return $this->belongsTo(Seller::class);
+    }
+
+    /**
+     * Check if user has one of the given roles.
+     */
+    public function hasRole(string|array $roles): bool
+    {
+        $roles = (array) $roles;
+        return in_array($this->role, $roles);
     }
 }

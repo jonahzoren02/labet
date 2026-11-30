@@ -17,6 +17,11 @@ use UnitEnum;
 
 class SellerResource extends Resource
 {
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->hasRole('admin');
+    }
+    
     protected static ?string $model = Seller::class;
 
     protected static ?string $modelLabel = 'Vendedor';
