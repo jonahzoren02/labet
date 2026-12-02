@@ -15,18 +15,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use UnitEnum;
 
-use App\Models\User;
-use Illuminate\Support\Facades\Auth;
-
 class CustomerResource extends Resource
 {
-    public static function canViewAny(): bool
-    {
-        /** @var User|null $user */
-        $user = Auth::user();
-        return $user && $user->hasRole(['admin', 'client']);
-    }
-
     protected static ?string $model = Customer::class;
 
     protected static ?string $modelLabel = 'Cliente';
