@@ -19,7 +19,15 @@ class Seller extends Model
     protected $fillable = [
         'nombre',
         'linea',
+        'meta_anual',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'meta_anual' => 'decimal:2',
+        ];
+    }
 
     /**
      * Usuario de inicio de sesión vinculado al vendedor.

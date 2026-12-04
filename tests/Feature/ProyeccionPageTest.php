@@ -120,4 +120,189 @@ class ProyeccionPageTest extends TestCase
             'cantidad_proyectada' => 60.00,
         ]);
     }
+
+    public function test_proyeccion_shows_monthly_missing_labels_and_annual_goal_indicator(): void
+    {
+        $seller = Seller::create([
+            'nombre' => 'Carlos Ruiz',
+            'linea' => 'Ganadería',
+            'meta_anual' => 500.00,
+        ]);
+
+        $user = User::factory()->create([
+            'seller_id' => $seller->id,
+            'role' => 'seller',
+        ]);
+
+        $customer1 = Customer::create([
+            'razon_social' => 'Fundo Norte',
+            'pais' => 'Perú',
+            'seller_id' => $seller->id,
+            'estatus' => 'activo',
+        ]);
+
+        $customer2 = Customer::create([
+            'razon_social' => 'Establo Sur',
+            'pais' => 'Perú',
+            'seller_id' => $seller->id,
+            'estatus' => 'activo',
+        ]);
+
+        $family = Family::create(['detalle' => 'Vitaminas']);
+        $product = Product::create([
+            'codigo' => 'VIT-1',
+            'detalle' => 'Vitamina ADE',
+            'umd' => 'LT',
+            'price' => 40.00,
+            'family_id' => $family->id,
+        ]);
+
+        $sale1 = Sale::create([
+            'comprobante' => 'F001-00201',
+            'customer_id' => $customer1->id,
+            'seller_id' => $seller->id,
+            'fecha' => '2026-03-10',
+            'total' => 4000.00,
+            'estado' => 'emitido',
+            'estado_pago' => 'pagado',
+        ]);
+        $sale1->products()->attach($product->id, [
+            'lote' => 'L1',
+            'cantidad' => 100.00,
+            'precio_unitario' => 40.00,
+        ]);
+
+        $sale2 = Sale::create([
+            'comprobante' => 'F001-00202',
+            'customer_id' => $customer2->id,
+            'seller_id' => $seller->id,
+            'fecha' => '2026-03-18',
+            'total' => 8000.00,
+            'estado' => 'emitido',
+            'estado_pago' => 'pagado',
+        ]);
+        $sale2->products()->attach($product->id, [
+            'lote' => 'L2',
+            'cantidad' => 200.00,
+            'precio_unitario' => 40.00,
+        ]);
+
+        $component = Livewire::actingAs($user)
+            ->test(Proyeccion::class)
+            ->set('anio_origen', 2026)
+            ->call('seleccionarMes', 3);
+
+        // Antes de guardar: faltan 2 clientes en Marzo, 0 proyectado de 500 de meta
+        $estadoMarzo = $component->instance()->estadoProyeccionesMensual[3];
+        $this->assertSame(2, $estadoMarzo['clientes_con_ventas']);
+        $this->assertSame(0, $estadoMarzo['clientes_proyectados']);
+        $this->assertSame(2, $estadoMarzo['clientes_faltantes']);
+        $component->assertSee('2 faltantes');
+
+        $resumenInicial = $component->instance()->resumenAnualMeta;
+        $this->assertSame(300.0, $resumenInicial['total_historico']);
+        $this->assertSame(0.0, $resumenInicial['total_proyectado']);
+        $this->assertSame(500.0, $resumenInicial['meta_anual']);
+        $this->assertSame(500.0, $resumenInicial['faltante_meta']);
+
+        // Guardar proyección para customer1 (100 * 1.10 = 110)
+        $component
+            ->call('seleccionarCliente', $customer1->id)
+            ->set('porcentaje_general', 10.0)
+            ->call('aplicarIncrementoGeneral')
+            ->call('guardar');
+
+        $estadoMarzoDespuesUno = $component->instance()->estadoProyeccionesMensual[3];
+        $this->assertSame(1, $estadoMarzoDespuesUno['clientes_proyectados']);
+        $this->assertSame(1, $estadoMarzoDespuesUno['clientes_faltantes']);
+        $component->assertSee('1 faltante');
+
+        $resumenParcial = $component->instance()->resumenAnualMeta;
+        $this->assertSame(110.0, $resumenParcial['total_proyectado']);
+        $this->assertSame(390.0, $resumenParcial['faltante_meta']);
+
+        // Guardar proyección para customer2 (200 * 1.10 = 220) -> total proyectado 330, faltante meta 170
+        $component
+            ->call('seleccionarCliente', $customer2->id)
+            ->set('porcentaje_general', 10.0)
+            ->call('aplicarIncrementoGeneral')
+            ->call('guardar');
+
+        $estadoMarzoFinal = $component->instance()->estadoProyeccionesMensual[3];
+        $this->assertSame(2, $estadoMarzoFinal['clientes_proyectados']);
+        $this->assertSame(0, $estadoMarzoFinal['clientes_faltantes']);
+        $component->assertSee('Completo');
+
+        $resumenFinal = $component->instance()->resumenAnualMeta;
+        $this->assertSame(330.0, $resumenFinal['total_proyectado']);
+        $this->assertSame(170.0, $resumenFinal['faltante_meta']);
+    }
+
+    public function test_proyeccion_includes_customer_with_sale_even_if_assigned_to_another_seller(): void
+    {
+        $seller = Seller::create([
+            'nombre' => 'Vendedor Principal',
+            'linea' => 'Aves',
+        ]);
+
+        $otherSeller = Seller::create([
+            'nombre' => 'Otro Vendedor',
+            'linea' => 'Cerdos',
+        ]);
+
+        $user = User::factory()->create([
+            'seller_id' => $seller->id,
+            'role' => 'seller',
+        ]);
+
+        // Cliente sin ventas en enero pero asignado a $seller
+        Customer::create([
+            'razon_social' => 'Cliente Sin Ventas',
+            'pais' => 'Perú',
+            'seller_id' => $seller->id,
+            'estatus' => 'activo',
+        ]);
+
+        // Cliente asignado a $otherSeller pero con una venta hecha por $seller en enero
+        $customerFromSale = Customer::create([
+            'razon_social' => 'Cliente Con Venta Directa',
+            'pais' => 'Perú',
+            'seller_id' => $otherSeller->id,
+            'estatus' => 'activo',
+        ]);
+
+        $family = Family::create(['detalle' => 'Probióticos']);
+        $product = Product::create([
+            'codigo' => 'PROB-1',
+            'detalle' => 'Probiótico Plus',
+            'umd' => 'KG',
+            'price' => 30.00,
+            'family_id' => $family->id,
+        ]);
+
+        $sale = Sale::create([
+            'comprobante' => 'F001-00301',
+            'customer_id' => $customerFromSale->id,
+            'seller_id' => $seller->id,
+            'fecha' => '2026-01-15',
+            'total' => 600.00,
+            'estado' => 'emitido',
+            'estado_pago' => 'pagado',
+        ]);
+        $sale->products()->attach($product->id, [
+            'lote' => 'L1',
+            'cantidad' => 20.00,
+            'precio_unitario' => 30.00,
+        ]);
+
+        $component = Livewire::actingAs($user)
+            ->test(Proyeccion::class)
+            ->set('anio_origen', 2026)
+            ->call('seleccionarMes', 1);
+
+        $this->assertSame($customerFromSale->id, $component->get('customer_id'));
+        $this->assertCount(1, $component->instance()->items);
+        $this->assertCount(1, $component->instance()->clientesFaltantesMesActual);
+        $component->assertSee('Cliente Con Venta Directa');
+    }
 }

@@ -131,23 +131,166 @@ class Proyeccion extends Page
             return collect();
         }
 
-        // Obtener IDs de clientes con ventas en el periodo seleccionado
-        $clientesConVentasIds = Sale::where('seller_id', $this->seller_id)
-            ->whereYear('fecha', $this->anio_origen)
-            ->whereMonth('fecha', $this->mes_origen)
-            ->pluck('customer_id')
-            ->unique()
-            ->toArray();
+        $estadoMes = $this->estadoProyeccionesMensual[$this->mes_origen] ?? [
+            'con_ventas_ids' => [],
+            'faltantes_ids' => [],
+        ];
 
-        return Customer::where('seller_id', $this->seller_id)
+        $clientesConVentasIds = $estadoMes['con_ventas_ids'];
+        $clientesFaltantesIds = $estadoMes['faltantes_ids'];
+
+        return Customer::where(function ($query) use ($clientesConVentasIds) {
+            $query->where('seller_id', $this->seller_id);
+            if (! empty($clientesConVentasIds)) {
+                $query->orWhereIn('id', $clientesConVentasIds);
+            }
+        })
             ->orderBy('razon_social')
             ->get()
-            ->map(function ($cliente) use ($clientesConVentasIds) {
+            ->map(function ($cliente) use ($clientesConVentasIds, $clientesFaltantesIds) {
                 $cliente->tiene_ventas = in_array($cliente->id, $clientesConVentasIds);
+                $cliente->falta_proyectar = in_array($cliente->id, $clientesFaltantesIds);
 
                 return $cliente;
             })
             ->sortByDesc('tiene_ventas');
+    }
+
+    public function getEstadoProyeccionesMensualProperty(): array
+    {
+        $estado = [];
+        foreach ($this->meses as $num => $nombre) {
+            $estado[$num] = [
+                'mes' => $num,
+                'nombre' => $nombre,
+                'clientes_con_ventas' => 0,
+                'clientes_proyectados' => 0,
+                'clientes_faltantes' => 0,
+                'con_ventas_ids' => [],
+                'faltantes_ids' => [],
+            ];
+        }
+
+        if (! $this->seller_id) {
+            return $estado;
+        }
+
+        $rawMonth = DB::connection()->getDriverName() === 'sqlite'
+            ? "CAST(strftime('%m', sales.fecha) AS INTEGER)"
+            : 'MONTH(sales.fecha)';
+
+        $ventasPorMes = DB::table('sales')
+            ->join('product_sales', 'sales.id', '=', 'product_sales.sale_id')
+            ->where('sales.seller_id', $this->seller_id)
+            ->whereYear('sales.fecha', $this->anio_origen)
+            ->selectRaw("{$rawMonth} as mes, sales.customer_id, product_sales.product_id")
+            ->distinct()
+            ->get();
+
+        $proyeccionesPorMes = Projection::where('seller_id', $this->seller_id)
+            ->where('anio_destino', $this->anio_origen + 1)
+            ->get(['mes_destino', 'customer_id', 'product_id']);
+
+        $productosVendidos = [];
+        foreach ($ventasPorMes as $fila) {
+            $mes = (int) $fila->mes;
+            $cId = (int) $fila->customer_id;
+            $pId = (int) $fila->product_id;
+            $productosVendidos[$mes][$cId][$pId] = true;
+        }
+
+        $productosProyectados = [];
+        foreach ($proyeccionesPorMes as $proy) {
+            $mes = (int) $proy->mes_destino;
+            $cId = (int) $proy->customer_id;
+            $pId = (int) $proy->product_id;
+            $productosProyectados[$mes][$cId][$pId] = true;
+        }
+
+        foreach ($productosVendidos as $mes => $clientesProductos) {
+            if (! isset($estado[$mes])) {
+                continue;
+            }
+
+            $conVentasIds = array_keys($clientesProductos);
+            $faltantesIds = [];
+            $proyectados = 0;
+
+            foreach ($clientesProductos as $cId => $productos) {
+                $proyCliente = $productosProyectados[$mes][$cId] ?? [];
+                $faltanProductos = array_diff_key($productos, $proyCliente);
+
+                if (empty($faltanProductos)) {
+                    $proyectados++;
+                } else {
+                    $faltantesIds[] = $cId;
+                }
+            }
+
+            $estado[$mes]['clientes_con_ventas'] = count($conVentasIds);
+            $estado[$mes]['clientes_proyectados'] = $proyectados;
+            $estado[$mes]['clientes_faltantes'] = count($faltantesIds);
+            $estado[$mes]['con_ventas_ids'] = $conVentasIds;
+            $estado[$mes]['faltantes_ids'] = $faltantesIds;
+        }
+
+        return $estado;
+    }
+
+    public function getClientesFaltantesMesActualProperty(): Collection
+    {
+        return $this->clientes->where('falta_proyectar', true)->values();
+    }
+
+    public function getResumenAnualMetaProperty(): array
+    {
+        if (! $this->seller_id) {
+            return [
+                'total_historico' => 0.0,
+                'total_proyectado' => 0.0,
+                'meta_anual' => 0.0,
+                'faltante_meta' => 0.0,
+                'excedente_meta' => 0.0,
+                'porcentaje_avance' => 0.0,
+            ];
+        }
+
+        $totalHistorico = (float) DB::table('sales')
+            ->join('product_sales', 'sales.id', '=', 'product_sales.sale_id')
+            ->where('sales.seller_id', $this->seller_id)
+            ->whereYear('sales.fecha', $this->anio_origen)
+            ->sum('product_sales.cantidad');
+
+        $totalProyectado = (float) Projection::where('seller_id', $this->seller_id)
+            ->where('anio_destino', $this->anio_origen + 1)
+            ->sum('cantidad_proyectada');
+
+        $metaAnual = (float) ($this->vendedorActual?->meta_anual ?? 0);
+
+        return [
+            'total_historico' => $totalHistorico,
+            'total_proyectado' => $totalProyectado,
+            'meta_anual' => $metaAnual,
+            'faltante_meta' => max(0.0, $metaAnual - $totalProyectado),
+            'excedente_meta' => max(0.0, $totalProyectado - $metaAnual),
+            'porcentaje_avance' => $metaAnual > 0 ? round(($totalProyectado / $metaAnual) * 100, 1) : 0.0,
+        ];
+    }
+
+    public function seleccionarMes(int $mes): void
+    {
+        if (! isset($this->meses[$mes])) {
+            return;
+        }
+
+        $this->mes_origen = $mes;
+        $this->autoseleccionarPrimerCliente();
+    }
+
+    public function seleccionarCliente(int $customerId): void
+    {
+        $this->customer_id = $customerId;
+        $this->cargarProductosCliente();
     }
 
     public function updatedSellerId(): void
@@ -273,6 +416,22 @@ class Proyeccion extends Page
             ->title("Se aplicó un incremento del {$porcentaje}% a todos los productos")
             ->info()
             ->send();
+    }
+
+    public function updatedItems(mixed $value, string $key): void
+    {
+        if (! str_contains($key, '.')) {
+            return;
+        }
+
+        [$index, $field] = explode('.', $key, 2);
+        $index = (int) $index;
+
+        if ($field === 'porcentaje_incremento') {
+            $this->recalcularPorcentaje($index);
+        } elseif ($field === 'cantidad_proyectada') {
+            $this->recalcularCantidad($index);
+        }
     }
 
     public function recalcularPorcentaje(int $index): void

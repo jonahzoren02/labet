@@ -22,6 +22,10 @@ class SellersTable
                     ->label('Línea')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('meta_anual')
+                    ->label('Meta Anual')
+                    ->numeric(2)
+                    ->sortable(),
                 TextColumn::make('customers_count')
                     ->counts('customers')
                     ->label('Clientes')
