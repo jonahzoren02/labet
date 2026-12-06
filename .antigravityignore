@@ -1,0 +1,27 @@
+# Dependencias y compilados
+vendor/
+node_modules/
+public/build/
+public/hot
+public/storage/
+
+# Caché, sesiones y logs de Laravel (altísimo consumo de tokens)
+storage/framework/views/
+storage/framework/cache/
+storage/framework/sessions/
+storage/logs/
+bootstrap/cache/
+
+# Archivos de bloqueo y entorno
+composer.lock
+package-lock.json
+.env
+.env.*
+*.sqlite
+*.log
+
+# Git y configuración de editores
+.git/
+.idea/
+.vscode/
+.phpunit.result.cache

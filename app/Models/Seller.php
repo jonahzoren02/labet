@@ -19,14 +19,14 @@ class Seller extends Model
     protected $fillable = [
         'nombre',
         'linea',
-        'meta_anual',
     ];
 
-    protected function casts(): array
+    /**
+     * Metas anuales asignadas al vendedor.
+     */
+    public function goals(): HasMany
     {
-        return [
-            'meta_anual' => 'decimal:2',
-        ];
+        return $this->hasMany(SellerGoal::class);
     }
 
     /**

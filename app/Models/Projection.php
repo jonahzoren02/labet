@@ -19,12 +19,8 @@ class Projection extends Model
         'seller_id',
         'customer_id',
         'product_id',
-        'anio_origen',
-        'mes_origen',
-        'anio_destino',
-        'mes_destino',
-        'cantidad_historica',
-        'porcentaje_incremento',
+        'anio',
+        'mes',
         'cantidad_proyectada',
     ];
 
@@ -36,12 +32,8 @@ class Projection extends Model
     protected function casts(): array
     {
         return [
-            'anio_origen' => 'integer',
-            'mes_origen' => 'integer',
-            'anio_destino' => 'integer',
-            'mes_destino' => 'integer',
-            'cantidad_historica' => 'decimal:2',
-            'porcentaje_incremento' => 'decimal:2',
+            'anio' => 'integer',
+            'mes' => 'integer',
             'cantidad_proyectada' => 'decimal:2',
         ];
     }

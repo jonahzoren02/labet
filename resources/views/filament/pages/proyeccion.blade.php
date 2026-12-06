@@ -4,26 +4,26 @@
         {{-- Tarjeta 1: Filtros de Selección --}}
         <x-filament::section>
             <x-slot name="heading">
-                Filtros de Análisis y Proyección
+                Filtros de Proyección
             </x-slot>
             <x-slot name="description">
-                Selecciona el vendedor, periodo histórico de ventas y el cliente para calcular la proyección.
+                Selecciona el año, mes y cualquiera de tus clientes para registrar sus productos proyectados.
             </x-slot>
 
             <div
-                style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; align-items: end; margin-top: 0.5rem;">
+                style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.25rem; align-items: end; margin-top: 0.5rem;">
 
                 {{-- Vendedor --}}
                 <div>
                     <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
                         Vendedor Responsable
                     </label>
-                    @if(auth()->user() && auth()->user()->seller_id)
+                    @if(! $this->esAdmin)
                     <x-filament::input.wrapper>
                         <div style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem;">
                             <x-filament::icon icon="heroicon-o-user" style="width: 1.25rem; height: 1.25rem;" />
                             <span style="font-weight: 600; font-size: 0.875rem;">
-                                {{ $this->vendedorActual?->nombre ?? 'Usuario Registrado' }}
+                                {{ $this->vendedorActual?->nombre ?? 'Sin vendedor asignado' }}
                             </span>
                         </div>
                     </x-filament::input.wrapper>
@@ -38,13 +38,13 @@
                     @endif
                 </div>
 
-                {{-- Año Origen --}}
+                {{-- Año a Proyectar --}}
                 <div>
                     <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
-                        Año Histórico Base
+                        Año a Proyectar
                     </label>
                     <x-filament::input.wrapper>
-                        <x-filament::input.select wire:model.live="anio_origen">
+                        <x-filament::input.select wire:model.live="anio">
                             @foreach($this->anios as $a)
                             <option value="{{ $a }}">{{ $a }}</option>
                             @endforeach
@@ -52,13 +52,13 @@
                     </x-filament::input.wrapper>
                 </div>
 
-                {{-- Mes Origen --}}
+                {{-- Mes a Proyectar --}}
                 <div>
                     <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
-                        Mes Histórico Base
+                        Mes a Proyectar
                     </label>
                     <x-filament::input.wrapper>
-                        <x-filament::input.select wire:model.live="mes_origen">
+                        <x-filament::input.select wire:model.live="mes">
                             @foreach($this->meses as $num => $nombre)
                             <option value="{{ $num }}">{{ $nombre }}</option>
                             @endforeach
@@ -68,101 +68,93 @@
 
                 {{-- Cliente --}}
                 <div>
-                    <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
-                        Cliente a Proyectar
-                    </label>
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.375rem;">
+                        <label style="font-size: 0.875rem; font-weight: 500;">
+                            Cliente
+                        </label>
+                        @if($this->seller_id)
+                        <button type="button" wire:click="abrirModalNuevoCliente"
+                            style="font-size: 0.78rem; font-weight: 600; color: #f59e0b; background: none; border: none; cursor: pointer; padding: 0;">
+                            + Nuevo cliente
+                        </button>
+                        @endif
+                    </div>
                     <x-filament::input.wrapper>
                         <x-filament::input.select wire:model.live="customer_id">
                             <option value="">-- Seleccionar Cliente --</option>
                             @foreach($this->clientes as $c)
-                            <option value="{{ $c->id }}">
-                                @if($c->tiene_ventas)
-                                {{ $c->razon_social }} - Con ventas ({{ $c->falta_proyectar ? 'Falta proyectar' :
-                                'Proyectado' }})
+                            <option value="{{ $c->id }}"
+                                style="color: {{ $c->productos_proyectados > 0 ? '#16a34a' : '#dc2626' }}; font-weight: {{ $c->productos_proyectados > 0 ? '600' : '400' }};">
+                                {{ $c->razon_social }}
+                                @if($c->productos_proyectados > 0)
+                                ({{ $c->productos_proyectados }} prod. · {{ number_format($c->cantidad_proyectada_mes,
+                                2) }})
                                 @else
-                                {{ $c->razon_social }} - Sin ventas
+                                (Sin proyecciones)
                                 @endif
                             </option>
                             @endforeach
                         </x-filament::input.select>
                     </x-filament::input.wrapper>
                 </div>
-
-            </div>
-
-            {{-- Fila resumen de periodo e incremento masivo --}}
-            <div
-                style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
-                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                    <x-filament::badge color="info" size="lg">
-                        Base: {{ $this->meses[$this->mes_origen] }} {{ $this->anio_origen }}
-                    </x-filament::badge>
-                    <x-filament::icon icon="heroicon-m-arrow-right" style="width: 1rem; height: 1rem; opacity: 0.6;" />
-                    <x-filament::badge color="success" size="lg">
-                        Proyectado a: {{ $this->meses[$this->mes_origen] }} {{ $this->anio_origen + 1 }}
-                    </x-filament::badge>
-                </div>
-
-                @if(count($this->items) > 0)
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <span style="font-size: 0.875rem; opacity: 0.8;">Incremento global:</span>
-                    <div style="width: 6.5rem;">
-                        <x-filament::input.wrapper suffix="%" size="sm">
-                            <x-filament::input type="number" step="0.5" wire:model="porcentaje_general"
-                                style="text-align: center;" />
-                        </x-filament::input.wrapper>
-                    </div>
-                    <x-filament::button wire:click="aplicarIncrementoGeneral" color="gray" size="sm">
-                        Aplicar a todos
-                    </x-filament::button>
-                </div>
-                @endif
             </div>
         </x-filament::section>
 
-        {{-- Indicador Anual: Histórico, Proyecciones y Meta Anual --}}
+        {{-- Tarjeta 2: Indicador Anual en Tiempo Real --}}
         @php
         $resumen = $this->resumenAnualMeta;
         $avanceVisual = min(100, max(0, $resumen['porcentaje_avance']));
         @endphp
         <x-filament::section>
             <x-slot name="heading">
-                Indicador Anual de Meta ({{ $this->anio_origen }} → {{ $this->anio_origen + 1 }})
+                Avance en Tiempo Real vs. Meta Anual ({{ $this->anio }})
             </x-slot>
             <x-slot name="description">
-                Resumen acumulado de cantidades históricas, proyecciones registradas y avance frente a la meta anual
-                asignada por el administrador.
+                Seguimiento en vivo de lo proyectado frente a la meta anual asignada por el administrador (con
+                referencia de lo vendido en {{ $this->anio - 1 }}).
             </x-slot>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
                 <div
                     style="padding: 0.9rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(128, 128, 128, 0.2); background: rgba(59, 130, 246, 0.06);">
                     <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.75; font-weight: 600;">
-                        Total Histórico ({{ $this->anio_origen }})
+                        Vendido en {{ $this->anio - 1 }} (Ref.)
                     </div>
                     <div style="font-size: 1.5rem; font-weight: 800; margin-top: 0.25rem;">
-                        {{ number_format($resumen['total_historico'], 2) }}
+                        {{ number_format($resumen['total_vendido_anio'], 2) }}
                     </div>
                 </div>
 
                 <div
                     style="padding: 0.9rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(128, 128, 128, 0.2); background: rgba(16, 185, 129, 0.08);">
                     <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.75; font-weight: 600;">
-                        Total Proyectado ({{ $this->anio_origen + 1 }})
+                        Proyectado {{ $this->anio }} (En vivo)
                     </div>
                     <div style="font-size: 1.5rem; font-weight: 800; color: #10b981; margin-top: 0.25rem;">
-                        {{ number_format($resumen['total_proyectado'], 2) }}
+                        {{ number_format($resumen['total_proyectado_tiempo_real'], 2) }}
                     </div>
                 </div>
 
                 <div
                     style="padding: 0.9rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(128, 128, 128, 0.2); background: rgba(128, 128, 128, 0.06);">
                     <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.75; font-weight: 600;">
-                        Meta Anual (Admin)
+                        Meta Anual {{ $this->anio }} (Admin)
                     </div>
+                    @if($this->esAdmin && $this->seller_id)
+                    <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem;">
+                        <x-filament::input.wrapper size="sm" style="flex: 1;">
+                            <x-filament::input type="number" step="0.01" min="0" wire:model="meta_anual_input" />
+                        </x-filament::input.wrapper>
+                        <x-filament::button wire:click="guardarMetaAnual" size="sm" color="primary">
+                            Guardar
+                        </x-filament::button>
+                    </div>
+                    @else
                     <div style="font-size: 1.5rem; font-weight: 800; margin-top: 0.25rem;">
                         {{ number_format($resumen['meta_anual'], 2) }}
                     </div>
+                    @endif
                 </div>
 
                 <div
@@ -195,93 +187,121 @@
                     @endif
         </x-filament::section>
 
-        {{-- Etiquetas Mensuales de Proyecciones Faltantes --}}
-        @php
-        $estadoMensual = $this->estadoProyeccionesMensual;
-        $faltantesMesActual = $this->clientesFaltantesMesActual;
-        $estadoMesSeleccionado = $estadoMensual[$this->mes_origen] ?? null;
-        @endphp
+        {{-- Tarjeta 3: Cantidad de Productos Proyectados por Mes --}}
         <x-filament::section>
             <x-slot name="heading">
-                Control Mensual de Proyecciones ({{ $this->anio_origen }} → {{ $this->anio_origen + 1 }})
+                Productos Proyectados por Mes ({{ $this->anio }})
             </x-slot>
             <x-slot name="description">
-                Etiquetas mensuales que indican cuántos clientes con ventas faltan por registrar su proyección. Haz clic
-                en un mes o en un cliente faltante para cargarlo.
+                Cantidad total proyectada y número de productos registrados en cada mes. Haz clic en un mes para editar
+                sus proyecciones.
             </x-slot>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 0.65rem;">
-                @foreach($estadoMensual as $numMes => $infoMes)
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.65rem;">
+                @foreach($this->resumenMensual as $numMes => $infoMes)
                 @php
-                $esMesActual = $numMes === (int) $this->mes_origen;
-                $colorBadge = 'gray';
-                $textoBadge = 'Sin ventas';
-                if ($infoMes['clientes_con_ventas'] > 0) {
-                if ($infoMes['clientes_faltantes'] > 0) {
-                $colorBadge = 'warning';
-                $textoBadge = $infoMes['clientes_faltantes'] . ' ' . ($infoMes['clientes_faltantes'] === 1 ? 'faltante'
-                : 'faltantes');
-                } else {
-                $colorBadge = 'success';
-                $textoBadge = 'Completo';
-                }
-                }
+                $esMesActual = $numMes === (int) $this->mes;
+                $tieneProyeccion = $infoMes['productos_count'] > 0;
                 @endphp
                 <button type="button" wire:click="seleccionarMes({{ $numMes }})"
-                    style="text-align: left; padding: 0.6rem 0.75rem; border-radius: 0.6rem; border: {{ $esMesActual ? '2px solid #f59e0b' : '1px solid rgba(128, 128, 128, 0.2)' }}; background: {{ $esMesActual ? 'rgba(245, 158, 11, 0.08)' : 'transparent' }}; cursor: pointer; display: flex; flex-direction: column; gap: 0.35rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.25rem;">
-                        <span style="font-weight: 700; font-size: 0.82rem;">{{ $infoMes['nombre'] }}</span>
-                        @if($infoMes['clientes_con_ventas'] > 0)
-                        <span style="font-size: 0.72rem; opacity: 0.75;">
-                            {{ $infoMes['clientes_proyectados'] }}/{{ $infoMes['clientes_con_ventas'] }}
-                        </span>
-                        @endif
+                    style="text-align: left; padding: 0.65rem 0.75rem; border-radius: 0.6rem; border: {{ $esMesActual ? '2px solid #f59e0b' : '1px solid rgba(128, 128, 128, 0.2)' }}; background: {{ $esMesActual ? 'rgba(245, 158, 11, 0.08)' : 'transparent' }}; cursor: pointer; display: flex; flex-direction: column; gap: 0.3rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-weight: 700; font-size: 0.85rem;">{{ $infoMes['nombre'] }}</span>
+                        {{-- <span style="font-size: 0.72rem; opacity: 0.75;">
+                            {{ $infoMes['clientes_count'] }} {{ $infoMes['clientes_count'] === 1 ? 'cli.' : 'clis.' }}
+                        </span> --}}
                     </div>
-                    <div>
-                        <x-filament::badge :color="$colorBadge" size="sm">
-                            {{ $textoBadge }}
+                    <div
+                        style="font-size: 1rem; font-weight: 800; color: {{ $tieneProyeccion ? '#10b981' : 'inherit' }}; opacity: {{ $tieneProyeccion ? '1' : '0.45' }};">
+                        {{ number_format($infoMes['cantidad_proyectada'], 2) }}
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                        <x-filament::badge :color="$tieneProyeccion ? 'success' : 'gray'" size="sm">
+                            {{ $infoMes['clientes_count'] }} {{ $infoMes['clientes_count'] === 1 ? 'cliente' :
+                            'clientes' }}
+                        </x-filament::badge>
+                        <x-filament::badge :color="$tieneProyeccion ? 'success' : 'gray'" size="sm">
+                            {{ $infoMes['productos_count'] }} {{ $infoMes['productos_count'] === 1 ? 'producto' :
+                            'productos' }}
                         </x-filament::badge>
                     </div>
                 </button>
                 @endforeach
             </div>
 
-            @if($estadoMesSeleccionado && $estadoMesSeleccionado['clientes_con_ventas'] > 0)
-            <div
-                style="margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
-                @if($faltantesMesActual->isNotEmpty())
-                <span style="font-size: 0.82rem; font-weight: 600; opacity: 0.85;">
-                    Faltan por proyectar en {{ $this->meses[$this->mes_origen] }} ({{ $faltantesMesActual->count() }}):
-                </span>
-                @foreach($faltantesMesActual as $clienteFaltante)
-                <button type="button" wire:click="seleccionarCliente({{ $clienteFaltante->id }})"
-                    style="background: none; border: none; padding: 0; cursor: pointer;">
-                    <x-filament::badge color="warning" size="sm">
-                        {{ $clienteFaltante->razon_social }}
-                    </x-filament::badge>
-                </button>
-                @endforeach
-                @else
-                <x-filament::badge color="success" size="sm">
-                    Todos los clientes con ventas de {{ $this->meses[$this->mes_origen] }} ya tienen proyección
-                    registrada.
-                </x-filament::badge>
-                @endif
+            @php
+            $clientesConProyeccion = $this->clientes->where('productos_proyectados', '>', 0);
+            @endphp
+
+            @if($clientesConProyeccion->isNotEmpty())
+            <div style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid rgba(128, 128, 128, 0.2);">
+                <div style="font-size: 0.8rem; font-weight: 600; margin-bottom: 0.5rem;">
+                    Clientes con proyecciones en {{ $this->meses[$this->mes] }} ({{ $clientesConProyeccion->count() }}):
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                    @foreach($clientesConProyeccion as $clienteProy)
+                    @php
+                    $esClienteSeleccionado = (int) $this->customer_id === $clienteProy->id;
+                    @endphp
+                    <button type="button" wire:click="seleccionarCliente({{ $clienteProy->id }})"
+                        style="background: none; border: none; padding: 0; cursor: pointer; border-radius: 0.375rem; {{ $esClienteSeleccionado ? 'outline: 2px solid #10b981; outline-offset: 2px;' : '' }}">
+                        <x-filament::badge color="success" size="md">
+                            {{ $clienteProy->razon_social }} ({{ $clienteProy->productos_proyectados }})
+                        </x-filament::badge>
+                    </button>
+                    @endforeach
+                </div>
             </div>
             @endif
         </x-filament::section>
 
-        {{-- Tarjeta 2: Tabla de Proyecciones --}}
-        @if($this->customer_id && count($this->items) > 0)
+        {{-- Tarjeta 4: Catálogo y Tabla de Productos del Cliente --}}
+        @if($this->customer_id)
         <x-filament::section>
             <x-slot name="heading">
-                Detalle de Productos Vendidos y Metas de Crecimiento
+                Productos Proyectados ({{ $this->clientes->firstWhere('id', (int) $this->customer_id)?->razon_social }})
+                — {{ $this->meses[$this->mes] }} {{ $this->anio }}
             </x-slot>
             <x-slot name="description">
-                Ingresa el porcentaje de crecimiento o ajusta directamente la cantidad proyectada por cada producto.
+                Agrega cualquier producto del catálogo y ajusta la cantidad proyectada para el cliente seleccionado.
             </x-slot>
 
-            <div style="overflow-x: auto; margin: -1rem; margin-top: 0.5rem;">
+            {{-- Barra para agregar producto --}}
+            <div
+                style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; padding-bottom: 1rem; border-bottom: 1px solid rgba(128, 128, 128, 0.2);">
+                <div style="flex: 1; min-width: 240px;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
+                        Producto del Catálogo
+                    </label>
+                    <x-filament::input.wrapper size="sm">
+                        <x-filament::input.select wire:model="nuevo_producto_id">
+                            <option value="">-- Seleccionar Producto --</option>
+                            @foreach($this->productosDisponibles as $prod)
+                            <option value="{{ $prod->id }}">
+                                [{{ $prod->codigo }}] {{ $prod->detalle }} ({{ $prod->umd }})
+                            </option>
+                            @endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </div>
+
+                <div style="width: 9rem;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
+                        Cantidad
+                    </label>
+                    <x-filament::input.wrapper size="sm">
+                        <x-filament::input type="number" step="0.01" min="0" wire:model="nueva_cantidad_proyectada"
+                            style="text-align: right;" />
+                    </x-filament::input.wrapper>
+                </div>
+
+                <x-filament::button wire:click="agregarProducto" color="primary" icon="heroicon-o-plus" size="sm">
+                    Agregar producto
+                </x-filament::button>
+            </div>
+
+            @if(count($this->items) > 0)
+            <div style="overflow-x: auto; margin: 0 -1rem; margin-top: 0.75rem;">
                 <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
                     <thead>
                         <tr
@@ -289,24 +309,15 @@
                             <th style="padding: 0.75rem 1rem; text-align: left;">Código</th>
                             <th style="padding: 0.75rem 1rem; text-align: left;">Producto / Detalle</th>
                             <th style="padding: 0.75rem 1rem; text-align: center;">U.M.D.</th>
-                            <th style="padding: 0.75rem 1rem; text-align: right;">Venta ({{
-                                $this->meses[$this->mes_origen] }} {{ $this->anio_origen }})</th>
-                            <th style="padding: 0.75rem 1rem; text-align: center; width: 8.5rem;">% Incremento</th>
-                            <th style="padding: 0.75rem 1rem; text-align: right; width: 11rem;">Proyectada ({{
-                                $this->meses[$this->mes_origen] }} {{ $this->anio_origen + 1 }})</th>
+                            <th style="padding: 0.75rem 1rem; text-align: right; width: 11rem;">Cantidad Proyectada</th>
                             <th style="padding: 0.75rem 1rem; text-align: center; width: 7rem;">Estado</th>
+                            <th style="padding: 0.75rem 1rem; text-align: center; width: 5rem;">Acción</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @php
-                        $totalHistorico = 0;
-                        $totalProyectado = 0;
-                        @endphp
+                        @php $totalClienteMes = 0; @endphp
                         @foreach($this->items as $index => $item)
-                        @php
-                        $totalHistorico += (float) $item['cantidad_historica'];
-                        $totalProyectado += (float) $item['cantidad_proyectada'];
-                        @endphp
+                        @php $totalClienteMes += (float) $item['cantidad_proyectada']; @endphp
                         <tr style="border-bottom: 1px solid rgba(128, 128, 128, 0.15);">
                             <td
                                 style="padding: 0.75rem 1rem; font-family: monospace; font-size: 0.8rem; font-weight: 600;">
@@ -318,22 +329,10 @@
                             <td style="padding: 0.75rem 1rem; text-align: center; font-size: 0.8rem; opacity: 0.8;">
                                 {{ $item['umd'] }}
                             </td>
-                            <td style="padding: 0.75rem 1rem; text-align: right; font-weight: 600;">
-                                {{ number_format($item['cantidad_historica'], 2) }}
-                            </td>
-                            <td style="padding: 0.5rem 1rem; text-align: center;">
-                                <div style="max-width: 6.5rem; margin: 0 auto;">
-                                    <x-filament::input.wrapper suffix="%" size="sm">
-                                        <x-filament::input type="number" step="0.1"
-                                            wire:model.live.debounce.400ms="items.{{ $index }}.porcentaje_incremento"
-                                            style="text-align: center;" />
-                                    </x-filament::input.wrapper>
-                                </div>
-                            </td>
                             <td style="padding: 0.5rem 1rem; text-align: right;">
                                 <div style="max-width: 9.5rem; margin-left: auto;">
                                     <x-filament::input.wrapper size="sm">
-                                        <x-filament::input type="number" step="0.01"
+                                        <x-filament::input type="number" step="0.01" min="0"
                                             wire:model.live.debounce.400ms="items.{{ $index }}.cantidad_proyectada"
                                             style="text-align: right; font-weight: 700; color: #10b981;" />
                                     </x-filament::input.wrapper>
@@ -341,14 +340,16 @@
                             </td>
                             <td style="padding: 0.75rem 1rem; text-align: center;">
                                 @if($item['is_saved'])
-                                <x-filament::badge color="success" size="sm">
-                                    Guardado
-                                </x-filament::badge>
+                                <x-filament::badge color="success" size="sm">Guardado</x-filament::badge>
                                 @else
-                                <x-filament::badge color="warning" size="sm">
-                                    Pendiente
-                                </x-filament::badge>
+                                <x-filament::badge color="warning" size="sm">Pendiente</x-filament::badge>
                                 @endif
+                            </td>
+                            <td style="padding: 0.75rem 1rem; text-align: center;">
+                                <button type="button" wire:click="quitarProducto({{ $index }})" title="Quitar producto"
+                                    style="color: #ef4444; background: none; border: none; cursor: pointer; font-size: 0.8rem; font-weight: 600;">
+                                    Quitar
+                                </button>
                             </td>
                         </tr>
                         @endforeach
@@ -358,49 +359,106 @@
                             style="border-top: 2px solid rgba(128, 128, 128, 0.25); background: rgba(128, 128, 128, 0.05); font-weight: 700;">
                             <td colspan="3"
                                 style="padding: 0.75rem 1rem; text-align: right; text-transform: uppercase; font-size: 0.75rem;">
-                                Totales:
-                            </td>
-                            <td style="padding: 0.75rem 1rem; text-align: right; font-size: 0.95rem;">
-                                {{ number_format($totalHistorico, 2) }}
-                            </td>
-                            <td style="padding: 0.75rem 1rem; text-align: center; font-size: 0.8rem; opacity: 0.8;">
-                                @if($totalHistorico > 0)
-                                +{{ number_format((($totalProyectado - $totalHistorico) / $totalHistorico) * 100, 1) }}%
-                                prom.
-                                @endif
+                                Total Cliente ({{ $this->meses[$this->mes] }} {{ $this->anio }}):
                             </td>
                             <td
                                 style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; color: #10b981; font-weight: 800;">
-                                {{ number_format($totalProyectado, 2) }}
+                                {{ number_format($totalClienteMes, 2) }}
                             </td>
-                            <td></td>
+                            <td colspan="2"></td>
                         </tr>
                     </tfoot>
                 </table>
             </div>
 
-            {{-- Pie con botón de guardado --}}
             <div
-                style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
                 <span style="font-size: 0.8rem; opacity: 0.7;">
-                    Al guardar se registrarán las proyecciones en la base de datos para {{
-                    $this->meses[$this->mes_origen] }} {{ $this->anio_origen + 1 }}.
+                    Se guardarán las proyecciones para {{ $this->meses[$this->mes] }} {{ $this->anio }}.
                 </span>
                 <x-filament::button wire:click="guardar" size="lg" icon="heroicon-o-check" color="success">
                     Guardar Proyecciones
                 </x-filament::button>
             </div>
-        </x-filament::section>
-        @elseif($this->customer_id)
-        <x-filament::section>
-            <x-filament::empty-state icon="heroicon-o-shopping-bag" heading="No se registraron ventas en este periodo"
-                description="El cliente seleccionado no tiene compras registradas con este vendedor en {{ $this->meses[$this->mes_origen] }} {{ $this->anio_origen }}. Prueba seleccionando otro mes o un cliente con ventas." />
+            @else
+            <div style="padding: 2rem 1rem; text-align: center; opacity: 0.75; font-size: 0.875rem;">
+                Este cliente aún no tiene productos proyectados en {{ $this->meses[$this->mes] }} {{ $this->anio }}. Usa
+                el selector superior para agregar productos.
+            </div>
+            @endif
         </x-filament::section>
         @else
         <x-filament::section>
-            <x-filament::empty-state icon="heroicon-o-user-group" heading="Selecciona un cliente para comenzar"
-                description="Elige el año, mes y cliente en los filtros superiores para cargar el detalle de productos vendidos y proyectar su incremento." />
+            <x-filament::empty-state icon="heroicon-o-user-group" heading="Selecciona o crea un cliente"
+                description="Elige uno de tus clientes en el selector superior o crea uno nuevo con '+ Nuevo cliente' para comenzar a proyectar productos." />
         </x-filament::section>
+        @endif
+
+        {{-- Modal Rápido: Crear Cliente --}}
+        @if($mostrarModalCliente)
+        <div
+            style="position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; padding: 1rem;">
+            <div style="width: 100%; max-width: 28rem;">
+                <x-filament::section>
+                    <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 0.25rem;">Nuevo Cliente</h3>
+                    <p style="font-size: 0.8rem; opacity: 0.75; margin-bottom: 1rem;">
+                        Se asignará automáticamente a {{ $this->vendedorActual?->nombre }}.
+                    </p>
+
+                    <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+                        <div>
+                            <label
+                                style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">Razón
+                                Social *</label>
+                            <x-filament::input.wrapper size="sm">
+                                <x-filament::input type="text" wire:model="nuevo_cliente_razon_social" />
+                            </x-filament::input.wrapper>
+                            @error('nuevo_cliente_razon_social')
+                            <span style="color: #ef4444; font-size: 0.75rem;">{{ $message }}</span>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label
+                                style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">RUC
+                                / Documento</label>
+                            <x-filament::input.wrapper size="sm">
+                                <x-filament::input type="text" wire:model="nuevo_cliente_ruc" />
+                            </x-filament::input.wrapper>
+                        </div>
+
+                        <div>
+                            <label
+                                style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">País
+                                *</label>
+                            <x-filament::input.wrapper size="sm">
+                                <x-filament::input type="text" wire:model="nuevo_cliente_pais" />
+                            </x-filament::input.wrapper>
+                            @error('nuevo_cliente_pais')
+                            <span style="color: #ef4444; font-size: 0.75rem;">{{ $message }}</span>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label
+                                style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">Teléfono</label>
+                            <x-filament::input.wrapper size="sm">
+                                <x-filament::input type="text" wire:model="nuevo_cliente_telefono" />
+                            </x-filament::input.wrapper>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+                        <x-filament::button wire:click="cerrarModalNuevoCliente" color="gray" size="sm">
+                            Cancelar
+                        </x-filament::button>
+                        <x-filament::button wire:click="crearClienteRapido" color="success" size="sm">
+                            Crear y seleccionar
+                        </x-filament::button>
+                    </div>
+                </x-filament::section>
+            </div>
+        </div>
         @endif
 
     </div>

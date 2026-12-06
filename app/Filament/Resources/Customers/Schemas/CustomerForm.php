@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\Customers\Schemas;
 
+use App\Models\User;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
 
 class CustomerForm
 {
@@ -31,7 +33,10 @@ class CustomerForm
                     ->label('Vendedor Asignado')
                     ->relationship('seller', 'nombre')
                     ->searchable()
-                    ->preload(),
+                    ->preload()
+                    ->default(fn (): ?int => Auth::user()?->seller_id)
+                    ->disabled(fn (): bool => ! self::isAdmin())
+                    ->dehydrated(fn (): bool => self::isAdmin()),
                 Select::make('estatus')
                     ->label('Estatus')
                     ->options([
@@ -41,5 +46,13 @@ class CustomerForm
                     ->default('activo')
                     ->required(),
             ]);
+    }
+
+    private static function isAdmin(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+
+        return $user?->hasRole('admin') ?? false;
     }
 }
