@@ -119,7 +119,7 @@ class Proyeccion extends Page
             6 => 'Junio',
             7 => 'Julio',
             8 => 'Agosto',
-            9 => 'Septiembre',
+            9 => 'Setiembre',
             10 => 'Octubre',
             11 => 'Noviembre',
             12 => 'Diciembre',
@@ -159,7 +159,6 @@ class Proyeccion extends Page
         ));
 
         rsort($anios);
-
         return $anios;
     }
 

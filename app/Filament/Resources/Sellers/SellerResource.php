@@ -8,18 +8,59 @@ use App\Filament\Resources\Sellers\Pages\ListSellers;
 use App\Filament\Resources\Sellers\Schemas\SellerForm;
 use App\Filament\Resources\Sellers\Tables\SellersTable;
 use App\Models\Seller;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 class SellerResource extends Resource
 {
+    private static function currentUser(): ?User
+    {
+        /** @var User|null */
+        return Auth::user();
+    }
+
     public static function canViewAny(): bool
     {
-        return auth()->user()?->hasRole('admin');
+        return self::currentUser()?->hasAnyRole(['admin', 'vendedor']) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        return self::currentUser()?->hasRole('admin') ?? false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return self::currentUser()?->hasRole('admin') ?? false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return self::currentUser()?->hasRole('admin') ?? false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return self::currentUser()?->hasRole('admin') ?? false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (! self::currentUser()?->hasRole('admin')) {
+            $query->where('id', self::currentUser()?->seller_id);
+        }
+
+        return $query;
     }
     
     protected static ?string $model = Seller::class;

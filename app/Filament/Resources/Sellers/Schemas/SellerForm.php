@@ -20,6 +20,13 @@ class SellerForm
                     ->required()
                     ->default('SIN LINEA')
                     ->maxLength(255),
+                TextInput::make('meta_anual')
+                    ->label('Meta Anual (' . now()->year . ')')
+                    ->numeric()
+                    ->minValue(0)
+                    ->prefix('S/')
+                    ->nullable()
+                    ->helperText('Opcional. Puede dejarse vacío para vendedores nuevos.'),
             ]);
     }
 }

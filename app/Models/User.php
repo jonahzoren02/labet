@@ -68,4 +68,11 @@ class User extends Authenticatable implements FilamentUser
         $roles = (array) $roles;
         return in_array($this->role, $roles);
     }
+
+    public function hasAnyRole(string|array ...$roles): bool
+    {
+        $flat = count($roles) === 1 && is_array($roles[0]) ? $roles[0] : $roles;
+
+        return $this->hasRole($flat);
+    }
 }
