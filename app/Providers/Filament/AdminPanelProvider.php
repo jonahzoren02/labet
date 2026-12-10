@@ -7,6 +7,10 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Resources\Sellers\SellerResource;
+use App\Http\Responses\LoginResponse;
+use App\Models\User;
+use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -18,10 +22,18 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function register(): void
+    {
+        parent::register();
+
+        $this->app->bind(LoginResponseContract::class, LoginResponse::class);
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel

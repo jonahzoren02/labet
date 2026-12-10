@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\Sellers\Tables;
 
+use App\Models\User;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class SellersTable
 {
@@ -36,10 +38,14 @@ class SellersTable
                 TextColumn::make('meta_anual_actual')
                     ->label("Meta Anual")
                     ->formatStateUsing(fn ($state): string => (float) $state > 0 ? 'S/ ' . number_format((float) $state, 2) : 'Sin meta')
-                    ->sortable(),
+                    ->sortable()
+                    ->visible(function (): bool {
+                        $user = Auth::user();
+                        return $user instanceof User && $user->hasRole('admin');
+                    }),
                 TextColumn::make('avance_mes')
-                    ->label('Proy. - '.$mesName)
-                    ->getStateUsing(fn ($record): string => self::formatProgress(
+                    ->label('Proy. - ' . $mesName)
+                    ->getStateUsing(fn($record): string => self::formatProgress(
                         (float) ($record->ventas_mes_actual ?? 0),
                         (float) ($record->proyeccion_mes_actual ?? 0),
                         'Sin proy.'
@@ -48,7 +54,11 @@ class SellersTable
                     ->color(fn ($record): string => self::progressColor(
                         (float) ($record->ventas_mes_actual ?? 0),
                         (float) ($record->proyeccion_mes_actual ?? 0)
-                    )),
+                    ))
+                    ->visible(function (): bool {
+                        $user = Auth::user();
+                        return $user instanceof User && $user->hasRole('admin');
+                    }),
                 TextColumn::make('avance_anual')
                     ->label('Proy. Anual')
                     ->getStateUsing(fn ($record): string => self::formatProgress(
@@ -60,7 +70,11 @@ class SellersTable
                     ->color(fn ($record): string => self::progressColor(
                         (float) ($record->ventas_anio_actual ?? 0),
                         (float) ($record->meta_anual_actual ?? 0)
-                    )),
+                    ))
+                    ->visible(function (): bool {
+                        $user = Auth::user();
+                        return $user instanceof User && $user->hasRole('admin');
+                    }),
                 TextColumn::make('customers_count')
                     ->counts('customers')
                     ->label('Clientes')

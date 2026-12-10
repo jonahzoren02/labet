@@ -6,6 +6,8 @@ namespace App\Filament\Pages;
 
 use App\Services\DashboardService;
 use Filament\Pages\Dashboard as BaseDashboard;
+use Illuminate\Support\Facades\Auth;
+use App\Models\User;
 use Livewire\Attributes\Computed;
 
 class Dashboard extends BaseDashboard
@@ -13,6 +15,13 @@ class Dashboard extends BaseDashboard
     protected static ?string $navigationLabel = 'Dashboard';
 
     protected string $view = 'filament.pages.dashboard';
+
+    public static function canAccess(): bool
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        return $user?->hasRole('admin') ?? false;
+    }
 
     public function getHeading(): string
     {
