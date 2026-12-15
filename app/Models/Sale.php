@@ -31,6 +31,8 @@ class Sale extends Model
         'guia_remision',
         'estado',
         'estado_pago',
+        'condicion',
+        'divisa',
     ];
 
     /**
@@ -64,12 +66,12 @@ class Sale extends Model
 
     /**
      * Relación muchos a muchos: Una venta incluye muchos productos.
-     * Tabla pivote: product_sales con columnas pivote: id, lote, cantidad, precio_unitario.
+     * Tabla pivote: product_sales con columnas pivote: id, lote, cantidad, total.
      */
     public function products(): BelongsToMany
     {
         return $this->belongsToMany(Product::class, 'product_sales', 'sale_id', 'product_id')
-            ->withPivot(['id', 'lote', 'cantidad', 'precio_unitario'])
+            ->withPivot(['id', 'lote', 'cantidad', 'total'])
             ->withTimestamps();
     }
 

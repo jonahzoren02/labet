@@ -14,14 +14,6 @@ class SalesTable
     {
         return $table
             ->columns([
-                TextColumn::make('comprobante')
-                    ->label('Comprobante')
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('fecha')
-                    ->label('Fecha')
-                    ->date('d/m/Y')
-                    ->sortable(),
                 TextColumn::make('customer.razon_social')
                     ->label('Cliente')
                     ->searchable()
@@ -30,31 +22,30 @@ class SalesTable
                     ->label('Vendedor')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('total')
-                    ->label('Total')
-                    ->money('SOL')
+                TextColumn::make('comprobante')
+                    ->searchable(),
+                TextColumn::make('fecha')
+                    ->date()
                     ->sortable(),
-                TextColumn::make('estado')
-                    ->label('Estado')
-                    ->badge()
-                    ->color(fn (string $state): string => match (strtolower($state)) {
-                        'emitido' => 'info',
-                        'entregado' => 'success',
-                        'anulado' => 'danger',
-                        default => 'gray',
-                    }),
-                TextColumn::make('estado_pago')
-                    ->label('Pago')
-                    ->badge()
-                    ->color(fn (string $state): string => match (strtolower($state)) {
-                        'pagado' => 'success',
-                        default => 'warning',
-                    }),
+                TextColumn::make('total')
+                    ->numeric()
+                    ->sortable(),
                 TextColumn::make('guia_remision')
-                    ->label('Guía')
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->searchable(),
+                TextColumn::make('estado')
+                    ->searchable(),
+                TextColumn::make('estado_pago')
+                    ->searchable(),
+                TextColumn::make('condicion')
+                    ->searchable(),
+                TextColumn::make('divisa')
+                    ->searchable(),
                 TextColumn::make('created_at')
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('updated_at')
+                    ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

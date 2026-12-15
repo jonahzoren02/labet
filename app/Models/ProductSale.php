@@ -25,7 +25,7 @@ class ProductSale extends Model
         'product_id',
         'lote',
         'cantidad',
-        'precio_unitario',
+        'total',
     ];
 
     /**
@@ -37,7 +37,7 @@ class ProductSale extends Model
     {
         return [
             'cantidad' => 'decimal:2',
-            'precio_unitario' => 'decimal:2',
+            'total' => 'float',
         ];
     }
 

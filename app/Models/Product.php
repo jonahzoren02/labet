@@ -21,7 +21,7 @@ class Product extends Model
         'codigo',
         'detalle',
         'umd',
-        'price',
+        'precio_unitario',
         'family_id',
     ];
 
@@ -35,12 +35,12 @@ class Product extends Model
 
     /**
      * Relación muchos a muchos: Un producto pertenece a muchas ventas.
-     * Tabla pivote: product_sales con columnas pivote: id, lote, cantidad, precio_unitario.
+     * Tabla pivote: product_sales con columnas pivote: id, lote, cantidad, total.
      */
     public function sales(): BelongsToMany
     {
         return $this->belongsToMany(Sale::class, 'product_sales', 'product_id', 'sale_id')
-            ->withPivot(['id', 'lote', 'cantidad', 'precio_unitario'])
+            ->withPivot(['id', 'lote', 'cantidad', 'total'])
             ->withTimestamps();
     }
 

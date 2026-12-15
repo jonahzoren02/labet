@@ -8,20 +8,18 @@ use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\Sales\Schemas\SaleForm;
 use App\Filament\Resources\Sales\Tables\SalesTable;
 use App\Models\Sale;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 class SaleResource extends Resource
 {
-    public static function canViewAny(): bool
-    {
-        return auth()->user()?->hasRole('admin');
-    }
-
     protected static ?string $model = Sale::class;
 
     protected static ?string $modelLabel = 'Venta';
@@ -30,9 +28,19 @@ class SaleResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Ventas';
 
-    protected static ?int $navigationSort = 1;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingCart;
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = Auth::user();
+
+        if (! ($user instanceof User && $user->hasRole('admin'))) {
+            $query->where('seller_id', $user instanceof User ? $user->seller_id : null);
+        }
+
+        return $query;
+    }
 
     public static function form(Schema $schema): Schema
     {

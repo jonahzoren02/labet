@@ -40,11 +40,18 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->sidebarCollapsibleOnDesktop()
             ->login()
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::hex('#03A450'),
+                'gray' => Color::hex('#395155'),
+                'info' => Color::Sky,
+                'success' => Color::hex('#06C764'),
+                'warning' => Color::Amber,
+                'danger' => Color::Red,
             ])
+            ->font('Lato')
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([

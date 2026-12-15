@@ -20,6 +20,7 @@ class Customer extends Model
         'razon_social',
         'ruc',
         'pais',
+        'zona',
         'telefono',
         'seller_id',
         'estatus',
