@@ -14,6 +14,10 @@ class AnnualSalesChartWidget extends ChartWidget
 
     public int $anio;
 
+    public string $divisa = 'Consolidado';
+
+    public float $tipoCambio = 3.75;
+
     public ?string $filter = 'ventas';
 
     protected ?string $heading = 'Gráfico Anual por Venta o Volumen';
@@ -33,10 +37,16 @@ class AnnualSalesChartWidget extends ChartWidget
     }
 
     #[On('dashboard-filters-updated')]
-    public function updateFilters(string $unidadNegocio, int $anio): void
-    {
+    public function updateFilters(
+        string $unidadNegocio,
+        int $anio,
+        string $divisa = 'Consolidado',
+        float $tipoCambio = 3.75,
+    ): void {
         $this->unidadNegocio = $unidadNegocio;
         $this->anio = $anio;
+        $this->divisa = $divisa;
+        $this->tipoCambio = $tipoCambio;
     }
 
     protected function getFilters(): ?array
@@ -50,12 +60,14 @@ class AnnualSalesChartWidget extends ChartWidget
     protected function getData(): array
     {
         $metric = $this->filter ?? 'ventas';
-        $data = app(DashboardService::class)->getMonthlyChartData($this->anio, $this->unidadNegocio, $metric);
+        $service = app(DashboardService::class);
+        $data = $service->getMonthlyChartData($this->anio, $this->unidadNegocio, $metric, $this->divisa, $this->tipoCambio);
+        $symbol = trim($service->getCurrencySymbol($this->divisa));
 
         return [
             'datasets' => [
                 [
-                    'label' => $metric === 'volumen' ? 'Volumen (Und)' : 'Ventas (S/)',
+                    'label' => $metric === 'volumen' ? 'Volumen (Und)' : "Ventas ({$symbol})",
                     'data' => $data,
                     'backgroundColor' => [
                         '#2563eb', '#9333ea', '#f97316', '#10b981',

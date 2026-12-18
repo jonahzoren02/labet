@@ -15,6 +15,10 @@ class AnnualSummaryStatsWidget extends StatsOverviewWidget
 
     public int $anio;
 
+    public string $divisa = 'Consolidado';
+
+    public float $tipoCambio = 3.75;
+
     protected int | string | array $columnSpan = 'full';
 
     protected static bool $isDiscovered = false;
@@ -27,10 +31,16 @@ class AnnualSummaryStatsWidget extends StatsOverviewWidget
     }
 
     #[On('dashboard-filters-updated')]
-    public function updateFilters(string $unidadNegocio, int $anio): void
-    {
+    public function updateFilters(
+        string $unidadNegocio,
+        int $anio,
+        string $divisa = 'Consolidado',
+        float $tipoCambio = 3.75,
+    ): void {
         $this->unidadNegocio = $unidadNegocio;
         $this->anio = $anio;
+        $this->divisa = $divisa;
+        $this->tipoCambio = $tipoCambio;
     }
 
     protected function getColumns(): int
@@ -40,14 +50,16 @@ class AnnualSummaryStatsWidget extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $summary = app(DashboardService::class)->getAnnualSummary($this->anio, $this->unidadNegocio);
+        $service = app(DashboardService::class);
+        $summary = $service->getAnnualSummary($this->anio, $this->unidadNegocio, $this->divisa, $this->tipoCambio);
+        $symbol = $service->getCurrencySymbol($this->divisa);
 
         return [
             $this->makeComparisonStat(
                 label: 'Venta anual',
-                value: 'S/ ' . number_format((float) $summary['venta']['value'], 0, '.', ','),
+                value: $symbol . number_format((float) $summary['venta']['value'], 0, '.', ','),
                 diff: (float) $summary['venta']['diff'],
-                prefix: 'S/ ',
+                prefix: $symbol,
                 decimals: 0,
                 suffix: ' vs. año anterior',
             ),

@@ -35,6 +35,65 @@ class DashboardService
     }
 
     /**
+     * Obtiene las divisas registradas en sales.divisa.
+     *
+     * @return array<int, string>
+     */
+    public function getAvailableCurrencies(): array
+    {
+        return Sale::query()
+            ->whereNotNull('divisa')
+            ->where('divisa', '!=', '')
+            ->distinct()
+            ->orderBy('divisa')
+            ->pluck('divisa')
+            ->map(fn ($currency): string => trim((string) $currency))
+            ->filter()
+            ->unique()
+            ->values()
+            ->toArray();
+    }
+
+    public function getCurrencySymbol(string $divisa): string
+    {
+        $upper = mb_strtoupper(trim($divisa));
+
+        if ($divisa === 'Consolidado' || $divisa === '' || in_array($upper, ['PEN', 'SOL', 'SOLES', 'S/', 'S/.', 'NUEVOS SOLES'], true)) {
+            return 'S/ ';
+        }
+
+        if (in_array($upper, ['USD', 'DOLAR', 'DOLARES', 'DÓLAR', 'DÓLARES', '$', 'US$'], true)) {
+            return '$ ';
+        }
+
+        if (in_array($upper, ['EUR', 'EURO', 'EUROS', '€'], true)) {
+            return '€ ';
+        }
+
+        return trim($divisa) . ' ';
+    }
+
+    public function applyCurrencyFilter(Builder $query, string $divisa, string $table = 'sales'): Builder
+    {
+        if ($divisa === 'Consolidado' || $divisa === '') {
+            return $query;
+        }
+
+        return $query->where("{$table}.divisa", $divisa);
+    }
+
+    public function getSalesAmountExpression(string $divisa, float $tipoCambio, string $table = 'sales'): string
+    {
+        if ($divisa !== 'Consolidado' && $divisa !== '') {
+            return "SUM({$table}.total)";
+        }
+
+        $rate = $tipoCambio > 0 ? $tipoCambio : 1.0;
+
+        return "SUM(CASE WHEN UPPER(TRIM(COALESCE({$table}.divisa, ''))) IN ('PEN', 'SOL', 'SOLES', 'S/', 'S/.', 'NUEVOS SOLES', '') THEN {$table}.total ELSE {$table}.total * {$rate} END)";
+    }
+
+    /**
      * Obtiene los años con ventas registradas.
      *
      * @return array<int, int>
@@ -74,10 +133,10 @@ class DashboardService
      *
      * @return array<string, array{value: float|int, diff: float|int}>
      */
-    public function getAnnualSummary(int $year, string $unit): array
+    public function getAnnualSummary(int $year, string $unit, string $divisa = 'Consolidado', float $tipoCambio = 1.0): array
     {
-        $current = $this->getPeriodMetrics($year, null, $unit);
-        $previous = $this->getPeriodMetrics($year - 1, null, $unit);
+        $current = $this->getPeriodMetrics($year, null, $unit, $divisa, $tipoCambio);
+        $previous = $this->getPeriodMetrics($year - 1, null, $unit, $divisa, $tipoCambio);
 
         return [
             'venta' => [
@@ -104,7 +163,7 @@ class DashboardService
      *
      * @return array<int, float>
      */
-    public function getMonthlyChartData(int $year, string $unit, string $metric = 'ventas'): array
+    public function getMonthlyChartData(int $year, string $unit, string $metric = 'ventas', string $divisa = 'Consolidado', float $tipoCambio = 1.0): array
     {
         $months = array_fill(1, 12, 0.0);
 
@@ -118,11 +177,16 @@ class DashboardService
                 ->groupBy('month')
                 ->pluck('total', 'month');
         } else {
-            $rows = Sale::query()
+            $amountExpr = $this->getSalesAmountExpression($divisa, $tipoCambio);
+            $salesChartQuery = Sale::query()
                 ->join('sellers', 'sales.seller_id', '=', 'sellers.id')
                 ->whereYear('sales.fecha', $year)
-                ->when($unit !== 'Consolidado' && $unit !== '', fn ($q) => $q->where('sellers.linea', $unit))
-                ->selectRaw('MONTH(sales.fecha) as month, SUM(sales.total) as total')
+                ->when($unit !== 'Consolidado' && $unit !== '', fn ($q) => $q->where('sellers.linea', $unit));
+
+            $this->applyCurrencyFilter($salesChartQuery, $divisa);
+
+            $rows = $salesChartQuery
+                ->selectRaw("MONTH(sales.fecha) as month, {$amountExpr} as total")
                 ->groupBy('month')
                 ->pluck('total', 'month');
         }
@@ -139,9 +203,9 @@ class DashboardService
      *
      * @return array<string, mixed>
      */
-    public function getExecutiveSummary(int $year, int $month, string $unit, string $comparator = 'mes_anterior'): array
+    public function getExecutiveSummary(int $year, int $month, string $unit, string $comparator = 'mes_anterior', string $divisa = 'Consolidado', float $tipoCambio = 1.0): array
     {
-        $current = $this->getPeriodMetrics($year, $month, $unit);
+        $current = $this->getPeriodMetrics($year, $month, $unit, $divisa, $tipoCambio);
 
         if ($comparator === 'anio_anterior') {
             $prevYear = $year - 1;
@@ -152,14 +216,19 @@ class DashboardService
             $prevMonth = $date->month;
         }
 
-        $previous = $this->getPeriodMetrics($prevYear, $prevMonth, $unit);
+        $previous = $this->getPeriodMetrics($prevYear, $prevMonth, $unit, $divisa, $tipoCambio);
 
-        $topSeller = Sale::query()
+        $amountExpr = $this->getSalesAmountExpression($divisa, $tipoCambio);
+        $topSellerQuery = Sale::query()
             ->join('sellers', 'sales.seller_id', '=', 'sellers.id')
             ->whereYear('sales.fecha', $year)
             ->whereMonth('sales.fecha', $month)
-            ->when($unit !== 'Consolidado' && $unit !== '', fn ($q) => $q->where('sellers.linea', $unit))
-            ->selectRaw('sellers.nombre, SUM(sales.total) as total_venta')
+            ->when($unit !== 'Consolidado' && $unit !== '', fn ($q) => $q->where('sellers.linea', $unit));
+
+        $this->applyCurrencyFilter($topSellerQuery, $divisa);
+
+        $topSeller = $topSellerQuery
+            ->selectRaw("sellers.nombre, {$amountExpr} as total_venta")
             ->groupBy('sellers.id', 'sellers.nombre')
             ->orderByDesc('total_venta')
             ->first();
@@ -201,7 +270,7 @@ class DashboardService
      *
      * @return array{venta: float, volumen: float, partners: int, ventas_count: int}
      */
-    private function getPeriodMetrics(int $year, ?int $month, string $unit): array
+    private function getPeriodMetrics(int $year, ?int $month, string $unit, string $divisa = 'Consolidado', float $tipoCambio = 1.0): array
     {
         $salesQuery = Sale::query()
             ->whereYear('fecha', $year)
@@ -209,7 +278,11 @@ class DashboardService
 
         $this->applyBusinessUnitToSales($salesQuery, $unit);
 
-        $venta = (float) (clone $salesQuery)->sum('total');
+        $amountQuery = clone $salesQuery;
+        $this->applyCurrencyFilter($amountQuery, $divisa);
+        $amountExpr = $this->getSalesAmountExpression($divisa, $tipoCambio);
+
+        $venta = (float) ($amountQuery->selectRaw("{$amountExpr} as total_venta")->value('total_venta') ?? 0);
         $partners = (int) (clone $salesQuery)->distinct('customer_id')->count('customer_id');
         $ventasCount = (int) (clone $salesQuery)->count('id');
 

@@ -36,6 +36,10 @@ class Dashboard extends BaseDashboard
 
     public string $comparador = 'mes_anterior';
 
+    public string $divisa = 'Consolidado';
+
+    public float $tipoCambio = 3.75;
+
     public bool $mostrarTops = true;
 
     public function mount(): void
@@ -65,6 +69,26 @@ class Dashboard extends BaseDashboard
     {
         $this->comparador = $comparador;
         $this->dispatchExecutiveFilters();
+    }
+
+    public function updatedDivisa(): void
+    {
+        $this->dispatchGlobalFilters();
+    }
+
+    public function updatedTipoCambio(): void
+    {
+        if ($this->tipoCambio <= 0) {
+            $this->tipoCambio = 1.0;
+        }
+
+        $this->dispatchGlobalFilters();
+    }
+
+    #[Computed(persist: true)]
+    public function availableCurrencies(): array
+    {
+        return app(DashboardService::class)->getAvailableCurrencies();
     }
 
     #[Computed(persist: true)]
@@ -106,6 +130,8 @@ class Dashboard extends BaseDashboard
             'dashboard-filters-updated',
             unidadNegocio: $this->unidadNegocio,
             anio: $this->anio,
+            divisa: $this->divisa,
+            tipoCambio: $this->tipoCambio,
         );
 
         $this->dispatchExecutiveFilters();
@@ -119,6 +145,8 @@ class Dashboard extends BaseDashboard
             anio: $this->anio,
             mes: $this->mes,
             comparador: $this->comparador,
+            divisa: $this->divisa,
+            tipoCambio: $this->tipoCambio,
         );
     }
 }

@@ -24,8 +24,7 @@ class CustomersTable
                 TextColumn::make('seller.nombre')
                     ->label('Vendedor')
                     ->searchable()
-                    ->sortable()
-                    ->placeholder('Sin asignar'),
+                    ->sortable(),
                 TextColumn::make('pais')
                     ->label('País')
                     ->toggleable(isToggledHiddenByDefault: true),

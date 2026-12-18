@@ -107,22 +107,52 @@
             </x-filament::badge>
         </div>
 
-        {{-- Selector de Unidad de Negocio --}}
-        <div>
-            <p class="labet-unit-label">Unidad de negocio</p>
-            <div class="labet-unit-grid">
-                @foreach ($this->businessUnits as $unit)
-                <x-filament::button wire:click="setUnidadNegocio('{{ $unit }}')"
-                    :color="$unidadNegocio === $unit ? 'success' : 'gray'" :outlined="$unidadNegocio !== $unit"
-                    size="lg" style="width: 100%; justify-content: center;">
-                    @if ($unidadNegocio === $unit)
-                    ✓
-                    @endif
-                    {{ $unit }}
-                </x-filament::button>
-                @endforeach
+        {{-- Selector de Unidad de Negocio + Divisa y Tipo de Cambio --}}
+        <div class="labet-section-header" style="align-items: flex-end;">
+            <div style="flex: 1 1 520px;">
+                <p class="labet-unit-label">Unidad de negocio</p>
+                <div class="labet-unit-grid">
+                    @foreach ($this->businessUnits as $unit)
+                    <x-filament::button wire:click="setUnidadNegocio('{{ $unit }}')"
+                        :color="$unidadNegocio === $unit ? 'success' : 'gray'" :outlined="$unidadNegocio !== $unit"
+                        size="lg" style="width: 100%; justify-content: center;">
+                        @if ($unidadNegocio === $unit)
+                        ✓
+                        @endif
+                        {{ $unit }}
+                    </x-filament::button>
+                    @endforeach
+                </div>
             </div>
+
+
         </div>
+
+        <div class="labet-controls-row">
+                <div>
+                    <p class="labet-unit-label">Divisa</p>
+                    <div class="labet-select-box" style="width: 13rem;">
+                        <x-filament::input.wrapper>
+                            <x-filament::input.select wire:model.live="divisa">
+                                <option value="Consolidado">Condensado (S/)</option>
+                                @foreach ($this->availableCurrencies as $currency)
+                                <option value="{{ $currency }}">{{ $currency }}</option>
+                                @endforeach
+                            </x-filament::input.select>
+                        </x-filament::input.wrapper>
+                    </div>
+                </div>
+
+                <div>
+                    <p class="labet-unit-label">Tipo de cambio (S/)</p>
+                    <div class="labet-select-box" style="width: 8.5rem;">
+                        <x-filament::input.wrapper>
+                            <x-filament::input type="number" step="0.01" min="0.01"
+                                wire:model.live.debounce.400ms="tipoCambio" />
+                        </x-filament::input.wrapper>
+                    </div>
+                </div>
+            </div>
 
         {{-- Resumen Anual + Selector de Año --}}
         <div class="labet-dash-stack">
@@ -143,6 +173,8 @@
             @livewire(\App\Filament\Widgets\AnnualSummaryStatsWidget::class, [
             'unidadNegocio' => $unidadNegocio,
             'anio' => $anio,
+            'divisa' => $divisa,
+            'tipoCambio' => $tipoCambio,
             ])
         </div>
 
@@ -150,6 +182,8 @@
         @livewire(\App\Filament\Widgets\AnnualSalesChartWidget::class, [
         'unidadNegocio' => $unidadNegocio,
         'anio' => $anio,
+        'divisa' => $divisa,
+        'tipoCambio' => $tipoCambio,
         ])
 
         {{-- Resumen Ejecutivo + Selector de Mes + Comparador --}}
@@ -193,6 +227,8 @@
             'anio' => $anio,
             'mes' => $mes,
             'comparador' => $comparador,
+            'divisa' => $divisa,
+            'tipoCambio' => $tipoCambio,
             ])
         </div>
 
@@ -210,6 +246,8 @@
                 @livewire(\App\Filament\Widgets\TopSellersAmountWidget::class, [
                 'unidadNegocio' => $unidadNegocio,
                 'anio' => $anio,
+                'divisa' => $divisa,
+                'tipoCambio' => $tipoCambio,
                 ])
                 @livewire(\App\Filament\Widgets\TopPresentationsWidget::class, [
                 'unidadNegocio' => $unidadNegocio,
