@@ -46,6 +46,8 @@ class Proyeccion extends Page
 
     public float $nueva_cantidad_proyectada = 1.0;
 
+    public float $nuevo_precio = 0.0;
+
     public bool $mostrarModalCliente = false;
 
     public string $nuevo_cliente_razon_social = '';
@@ -217,6 +219,7 @@ class Proyeccion extends Page
                 'productos_count' => 0,
                 'clientes_count' => 0,
                 'cantidad_proyectada' => 0.0,
+                'monto_proyectado' => 0.0,
             ];
         }
 
@@ -226,7 +229,7 @@ class Proyeccion extends Page
 
         $filas = Projection::where('seller_id', $this->seller_id)
             ->where('anio', $this->anio)
-            ->selectRaw('mes, COUNT(*) as productos_count, COUNT(DISTINCT customer_id) as clientes_count, SUM(cantidad_proyectada) as cantidad_proyectada')
+            ->selectRaw('mes, COUNT(*) as productos_count, COUNT(DISTINCT customer_id) as clientes_count, SUM(cantidad_proyectada) as cantidad_proyectada, SUM(cantidad_proyectada * precio) as monto_proyectado')
             ->groupBy('mes')
             ->get();
 
@@ -239,6 +242,7 @@ class Proyeccion extends Page
             $resumen[$mes]['productos_count'] = (int) $fila->productos_count;
             $resumen[$mes]['clientes_count'] = (int) $fila->clientes_count;
             $resumen[$mes]['cantidad_proyectada'] = (float) $fila->cantidad_proyectada;
+            $resumen[$mes]['monto_proyectado'] = (float) $fila->monto_proyectado;
         }
 
         return $resumen;
@@ -249,8 +253,10 @@ class Proyeccion extends Page
         if (! $this->seller_id) {
             return [
                 'total_vendido_anio' => 0.0,
+                'total_vendido_monto' => 0.0,
                 'total_proyectado_guardado' => 0.0,
                 'total_proyectado_tiempo_real' => 0.0,
+                'total_proyectado_monto_tiempo_real' => 0.0,
                 'meta_anual' => 0.0,
                 'faltante_meta' => 0.0,
                 'excedente_meta' => 0.0,
@@ -264,21 +270,35 @@ class Proyeccion extends Page
             ->whereYear('sales.fecha', $this->anio - 1)
             ->sum('product_sales.cantidad');
 
-        $totalProyectadoGuardado = (float) Projection::where('seller_id', $this->seller_id)
+        $totalVendidoMonto = (float) DB::table('sales')
+            ->where('seller_id', $this->seller_id)
+            ->whereYear('fecha', $this->anio - 1)
+            ->sum('total');
+
+        $totalesProyectados = Projection::where('seller_id', $this->seller_id)
             ->where('anio', $this->anio)
-            ->sum('cantidad_proyectada');
+            ->selectRaw('COALESCE(SUM(cantidad_proyectada), 0) as total_cantidad, COALESCE(SUM(cantidad_proyectada * precio), 0) as total_monto')
+            ->first();
+
+        $totalProyectadoGuardado = (float) ($totalesProyectados->total_cantidad ?? 0);
+        $totalProyectadoMontoGuardado = (float) ($totalesProyectados->total_monto ?? 0);
 
         // Reemplaza en memoria lo guardado del cliente/mes actual por lo editado en vivo en pantalla.
         $totalProyectadoTiempoReal = $totalProyectadoGuardado;
+        $totalProyectadoMontoTiempoReal = $totalProyectadoMontoGuardado;
         if ($this->customer_id) {
-            $guardadoClienteMes = (float) Projection::where('seller_id', $this->seller_id)
+            $guardadoClienteMes = Projection::where('seller_id', $this->seller_id)
                 ->where('customer_id', $this->customer_id)
                 ->where('anio', $this->anio)
                 ->where('mes', $this->mes)
-                ->sum('cantidad_proyectada');
+                ->selectRaw('COALESCE(SUM(cantidad_proyectada), 0) as total_cantidad, COALESCE(SUM(cantidad_proyectada * precio), 0) as total_monto')
+                ->first();
 
-            $enPantalla = (float) collect($this->items)->sum(fn ($item) => (float) ($item['cantidad_proyectada'] ?? 0));
-            $totalProyectadoTiempoReal = max(0.0, $totalProyectadoGuardado - $guardadoClienteMes + $enPantalla);
+            $enPantallaCantidad = (float) collect($this->items)->sum(fn ($item) => (float) ($item['cantidad_proyectada'] ?? 0));
+            $enPantallaMonto = (float) collect($this->items)->sum(fn ($item) => (float) ($item['cantidad_proyectada'] ?? 0) * (float) ($item['precio'] ?? 0));
+
+            $totalProyectadoTiempoReal = max(0.0, $totalProyectadoGuardado - (float) ($guardadoClienteMes->total_cantidad ?? 0) + $enPantallaCantidad);
+            $totalProyectadoMontoTiempoReal = max(0.0, $totalProyectadoMontoGuardado - (float) ($guardadoClienteMes->total_monto ?? 0) + $enPantallaMonto);
         }
 
         $metaAnual = (float) (SellerGoal::where('seller_id', $this->seller_id)
@@ -287,8 +307,10 @@ class Proyeccion extends Page
 
         return [
             'total_vendido_anio' => $totalVendidoAnio,
+            'total_vendido_monto' => $totalVendidoMonto,
             'total_proyectado_guardado' => $totalProyectadoGuardado,
             'total_proyectado_tiempo_real' => $totalProyectadoTiempoReal,
+            'total_proyectado_monto_tiempo_real' => $totalProyectadoMontoTiempoReal,
             'meta_anual' => $metaAnual,
             'faltante_meta' => max(0.0, $metaAnual - $totalProyectadoTiempoReal),
             'excedente_meta' => max(0.0, $totalProyectadoTiempoReal - $metaAnual),
@@ -419,6 +441,7 @@ class Proyeccion extends Page
             'detalle' => $proy->product?->detalle ?? 'Producto no especificado',
             'umd' => $proy->product?->umd ?? 'UND',
             'cantidad_proyectada' => (float) $proy->cantidad_proyectada,
+            'precio' => (float) ($proy->precio ?? 0),
             'is_saved' => true,
         ])->values()->toArray();
     }
@@ -449,13 +472,16 @@ class Proyeccion extends Page
         }
 
         $cantidad = max(0.0, (float) $this->nueva_cantidad_proyectada);
+        $precio = max(0.0, (float) $this->nuevo_precio);
 
         foreach ($this->items as $index => $item) {
             if ((int) $item['product_id'] === $producto->id) {
                 $this->items[$index]['cantidad_proyectada'] = $cantidad;
+                $this->items[$index]['precio'] = $precio;
                 $this->items[$index]['is_saved'] = false;
                 $this->nuevo_producto_id = null;
                 $this->nueva_cantidad_proyectada = 1.0;
+                $this->nuevo_precio = 0.0;
 
                 return;
             }
@@ -467,11 +493,13 @@ class Proyeccion extends Page
             'detalle' => $producto->detalle ?? 'Producto',
             'umd' => $producto->umd ?? 'UND',
             'cantidad_proyectada' => $cantidad,
+            'precio' => $precio,
             'is_saved' => false,
         ];
 
         $this->nuevo_producto_id = null;
         $this->nueva_cantidad_proyectada = 1.0;
+        $this->nuevo_precio = 0.0;
     }
 
     public function quitarProducto(int $index): void
@@ -504,8 +532,8 @@ class Proyeccion extends Page
         [$index, $field] = explode('.', $key, 2);
         $index = (int) $index;
 
-        if ($field === 'cantidad_proyectada' && isset($this->items[$index])) {
-            $this->items[$index]['cantidad_proyectada'] = max(0.0, (float) $this->items[$index]['cantidad_proyectada']);
+        if (in_array($field, ['cantidad_proyectada', 'precio'], true) && isset($this->items[$index])) {
+            $this->items[$index][$field] = max(0.0, (float) $this->items[$index][$field]);
             $this->items[$index]['is_saved'] = false;
         }
     }
@@ -523,6 +551,7 @@ class Proyeccion extends Page
 
         foreach ($this->items as $index => $item) {
             $cantidad = max(0.0, (float) $item['cantidad_proyectada']);
+            $precio = max(0.0, (float) ($item['precio'] ?? 0));
 
             Projection::updateOrCreate(
                 [
@@ -534,10 +563,12 @@ class Proyeccion extends Page
                 ],
                 [
                     'cantidad_proyectada' => $cantidad,
+                    'precio' => $precio,
                 ]
             );
 
             $this->items[$index]['cantidad_proyectada'] = $cantidad;
+            $this->items[$index]['precio'] = $precio;
             $this->items[$index]['is_saved'] = true;
         }
 

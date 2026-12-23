@@ -22,6 +22,7 @@ class Projection extends Model
         'anio',
         'mes',
         'cantidad_proyectada',
+        'precio',
     ];
 
     /**
@@ -35,6 +36,7 @@ class Projection extends Model
             'anio' => 'integer',
             'mes' => 'integer',
             'cantidad_proyectada' => 'decimal:2',
+            'precio' => 'decimal:2',
         ];
     }
 

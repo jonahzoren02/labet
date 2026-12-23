@@ -124,6 +124,9 @@
                     <div style="font-size: 1.5rem; font-weight: 800; margin-top: 0.25rem;">
                         {{ number_format($resumen['total_vendido_anio'], 2) }}
                     </div>
+                    <div style="font-size: 0.8rem; opacity: 0.75; font-weight: 600; margin-top: 0.15rem;">
+                        Monto: S/ {{ number_format($resumen['total_vendido_monto'], 2) }}
+                    </div>
                 </div>
 
                 <div
@@ -133,6 +136,9 @@
                     </div>
                     <div style="font-size: 1.5rem; font-weight: 800; color: #10b981; margin-top: 0.25rem;">
                         {{ number_format($resumen['total_proyectado_tiempo_real'], 2) }}
+                    </div>
+                    <div style="font-size: 0.8rem; color: #10b981; font-weight: 600; margin-top: 0.15rem;">
+                        Monto: S/ {{ number_format($resumen['total_proyectado_monto_tiempo_real'], 2) }}
                     </div>
                 </div>
 
@@ -215,6 +221,10 @@
                         style="font-size: 1rem; font-weight: 800; color: {{ $tieneProyeccion ? '#10b981' : 'inherit' }}; opacity: {{ $tieneProyeccion ? '1' : '0.45' }};">
                         {{ number_format($infoMes['cantidad_proyectada'], 2) }}
                     </div>
+                    <div
+                        style="font-size: 0.78rem; font-weight: 700; opacity: {{ $tieneProyeccion ? '0.85' : '0.45' }};">
+                        S/ {{ number_format($infoMes['monto_proyectado'], 2) }}
+                    </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
                         <x-filament::badge :color="$tieneProyeccion ? 'success' : 'gray'" size="sm">
                             {{ $infoMes['clientes_count'] }} {{ $infoMes['clientes_count'] === 1 ? 'cliente' :
@@ -295,6 +305,27 @@
                     </x-filament::input.wrapper>
                 </div>
 
+                <div style="width: 9rem;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
+                        Precio
+                    </label>
+                    <x-filament::input.wrapper size="sm">
+                        <x-filament::input type="number" step="0.01" min="0" wire:model="nuevo_precio"
+                            style="text-align: right;" />
+                    </x-filament::input.wrapper>
+                </div>
+
+                <div style="width: 9rem;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
+                        Subtotal
+                    </label>
+                    <x-filament::input.wrapper size="sm">
+                        <x-filament::input type="text" readonly
+                            x-bind:value="(Number($wire.nueva_cantidad_proyectada || 0) * Number($wire.nuevo_precio || 0)).toFixed(2)"
+                            style="text-align: right; font-weight: 700; opacity: 0.85;" />
+                    </x-filament::input.wrapper>
+                </div>
+
                 <x-filament::button wire:click="agregarProducto" color="primary" icon="heroicon-o-plus" size="sm">
                     Agregar producto
                 </x-filament::button>
@@ -310,14 +341,25 @@
                             <th style="padding: 0.75rem 1rem; text-align: left;">Producto / Detalle</th>
                             <th style="padding: 0.75rem 1rem; text-align: center;">U.M.D.</th>
                             <th style="padding: 0.75rem 1rem; text-align: right; width: 11rem;">Cantidad Proyectada</th>
+                            <th style="padding: 0.75rem 1rem; text-align: right; width: 10rem;">Precio</th>
+                            <th style="padding: 0.75rem 1rem; text-align: right; width: 10rem;">Total</th>
                             <th style="padding: 0.75rem 1rem; text-align: center; width: 7rem;">Estado</th>
                             <th style="padding: 0.75rem 1rem; text-align: center; width: 5rem;">Acción</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @php $totalClienteMes = 0; @endphp
+                        @php
+                        $totalClienteMes = 0;
+                        $totalMontoClienteMes = 0;
+                        @endphp
                         @foreach($this->items as $index => $item)
-                        @php $totalClienteMes += (float) $item['cantidad_proyectada']; @endphp
+                        @php
+                        $cantidadItem = (float) $item['cantidad_proyectada'];
+                        $precioItem = (float) ($item['precio'] ?? 0);
+                        $subtotalItem = $cantidadItem * $precioItem;
+                        $totalClienteMes += $cantidadItem;
+                        $totalMontoClienteMes += $subtotalItem;
+                        @endphp
                         <tr style="border-bottom: 1px solid rgba(128, 128, 128, 0.15);">
                             <td
                                 style="padding: 0.75rem 1rem; font-family: monospace; font-size: 0.8rem; font-weight: 600;">
@@ -337,6 +379,18 @@
                                             style="text-align: right; font-weight: 700; color: #10b981;" />
                                     </x-filament::input.wrapper>
                                 </div>
+                            </td>
+                            <td style="padding: 0.5rem 1rem; text-align: right;">
+                                <div style="max-width: 8.5rem; margin-left: auto;">
+                                    <x-filament::input.wrapper size="sm">
+                                        <x-filament::input type="number" step="0.01" min="0"
+                                            wire:model.live.debounce.400ms="items.{{ $index }}.precio"
+                                            style="text-align: right; font-weight: 700;" />
+                                    </x-filament::input.wrapper>
+                                </div>
+                            </td>
+                            <td style="padding: 0.75rem 1rem; text-align: right; font-weight: 700;">
+                                {{ number_format($subtotalItem, 2) }}
                             </td>
                             <td style="padding: 0.75rem 1rem; text-align: center;">
                                 @if($item['is_saved'])
@@ -364,6 +418,11 @@
                             <td
                                 style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; color: #10b981; font-weight: 800;">
                                 {{ number_format($totalClienteMes, 2) }}
+                            </td>
+                            <td></td>
+                            <td
+                                style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; font-weight: 800;">
+                                {{ number_format($totalMontoClienteMes, 2) }}
                             </td>
                             <td colspan="2"></td>
                         </tr>
