@@ -10,8 +10,10 @@ use App\Models\Seller;
 use App\Models\SellerGoal;
 use App\Models\User;
 use BackedEnum;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -207,6 +209,55 @@ class Proyeccion extends Page
             ->when(! empty($idsEnLista), fn ($q) => $q->whereNotIn('id', $idsEnLista))
             ->orderBy('detalle')
             ->get();
+    }
+
+    public function productoForm(Schema $schema): Schema
+    {
+        $formato = fn (Product $prod): string => "[{$prod->codigo}] {$prod->detalle} ({$prod->umd})";
+
+        return $schema
+            ->components([
+                Select::make('nuevo_producto_id')
+                    ->label('Producto del Catálogo')
+                    ->placeholder('-- Seleccionar Producto --')
+                    ->searchable()
+                    ->options(function () use ($formato): array {
+                        $idsEnLista = collect($this->items)->pluck('product_id')->filter()->all();
+
+                        return Product::query()
+                            ->leftJoin('product_sales', 'products.id', '=', 'product_sales.product_id')
+                            ->when(! empty($idsEnLista), fn ($q) => $q->whereNotIn('products.id', $idsEnLista))
+                            ->select('products.id', 'products.codigo', 'products.detalle', 'products.umd')
+                            ->selectRaw('COALESCE(SUM(product_sales.cantidad), 0) as total_vendido')
+                            ->groupBy('products.id', 'products.codigo', 'products.detalle', 'products.umd')
+                            ->orderByDesc('total_vendido')
+                            ->orderBy('products.detalle')
+                            ->limit(50)
+                            ->get()
+                            ->mapWithKeys(fn (Product $prod) => [$prod->id => $formato($prod)])
+                            ->toArray();
+                    })
+                    ->getSearchResultsUsing(function (string $search) use ($formato): array {
+                        $idsEnLista = collect($this->items)->pluck('product_id')->filter()->all();
+
+                        return Product::query()
+                            ->when(! empty($idsEnLista), fn ($q) => $q->whereNotIn('id', $idsEnLista))
+                            ->where(function ($q) use ($search) {
+                                $q->where('codigo', 'like', "%{$search}%")
+                                    ->orWhere('detalle', 'like', "%{$search}%");
+                            })
+                            ->orderBy('detalle')
+                            ->limit(50)
+                            ->get()
+                            ->mapWithKeys(fn (Product $prod) => [$prod->id => $formato($prod)])
+                            ->toArray();
+                    })
+                    ->getOptionLabelUsing(function ($value) use ($formato): ?string {
+                        $prod = Product::find($value);
+
+                        return $prod ? $formato($prod) : null;
+                    }),
+            ]);
     }
 
     public function getResumenMensualProperty(): array

@@ -280,19 +280,7 @@
             <div
                 style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; padding-bottom: 1rem; border-bottom: 1px solid rgba(128, 128, 128, 0.2);">
                 <div style="flex: 1; min-width: 240px;">
-                    <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
-                        Producto del Catálogo
-                    </label>
-                    <x-filament::input.wrapper size="sm">
-                        <x-filament::input.select wire:model="nuevo_producto_id">
-                            <option value="">-- Seleccionar Producto --</option>
-                            @foreach($this->productosDisponibles as $prod)
-                            <option value="{{ $prod->id }}">
-                                [{{ $prod->codigo }}] {{ $prod->detalle }} ({{ $prod->umd }})
-                            </option>
-                            @endforeach
-                        </x-filament::input.select>
-                    </x-filament::input.wrapper>
+                    {{ $this->productoForm }}
                 </div>
 
                 <div style="width: 9rem;">
@@ -300,8 +288,14 @@
                         Cantidad
                     </label>
                     <x-filament::input.wrapper size="sm">
-                        <x-filament::input type="number" step="0.01" min="0" wire:model="nueva_cantidad_proyectada"
-                            style="text-align: right;" />
+                        <x-filament::input type="number" min="0" wire:model="nueva_cantidad_proyectada"
+                            style="text-align: right;" {{ $attributes->merge([
+                            'class' => '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none
+                            [&::-webkit-inner-spin-button]:appearance-none',
+                            'x-on:keydown.up.prevent' => '',
+                            'x-on:keydown.down.prevent' => '',
+                            'x-on:wheel.prevent' => '$el.blur()',
+                            ]) }}/>
                     </x-filament::input.wrapper>
                 </div>
 
@@ -310,8 +304,14 @@
                         Precio
                     </label>
                     <x-filament::input.wrapper size="sm">
-                        <x-filament::input type="number" step="0.01" min="0" wire:model="nuevo_precio"
-                            style="text-align: right;" />
+                        <x-filament::input type="number" min="0" wire:model="nuevo_precio" style="text-align: right;" {{
+                            $attributes->merge([
+                            'class' => '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none
+                            [&::-webkit-inner-spin-button]:appearance-none',
+                            'x-on:keydown.up.prevent' => '',
+                            'x-on:keydown.down.prevent' => '',
+                            'x-on:wheel.prevent' => '$el.blur()',
+                            ]) }}/>
                     </x-filament::input.wrapper>
                 </div>
 
@@ -374,18 +374,33 @@
                             <td style="padding: 0.5rem 1rem; text-align: right;">
                                 <div style="max-width: 9.5rem; margin-left: auto;">
                                     <x-filament::input.wrapper size="sm">
-                                        <x-filament::input type="number" step="0.01" min="0"
+                                        <x-filament::input type="number" min="0"
                                             wire:model.live.debounce.400ms="items.{{ $index }}.cantidad_proyectada"
-                                            style="text-align: right; font-weight: 700; color: #10b981;" />
+                                            style="text-align: right; font-weight: 700; color: #10b981;" {{
+                                            $attributes->merge([
+                                            'class' => '[appearance:textfield]
+                                            [&::-webkit-outer-spin-button]:appearance-none
+                                            [&::-webkit-inner-spin-button]:appearance-none',
+                                            'x-on:keydown.up.prevent' => '',
+                                            'x-on:keydown.down.prevent' => '',
+                                            'x-on:wheel.prevent' => '$el.blur()',
+                                            ]) }}/>
                                     </x-filament::input.wrapper>
                                 </div>
                             </td>
                             <td style="padding: 0.5rem 1rem; text-align: right;">
                                 <div style="max-width: 8.5rem; margin-left: auto;">
                                     <x-filament::input.wrapper size="sm">
-                                        <x-filament::input type="number" step="0.01" min="0"
+                                        <x-filament::input type="number" min="0"
                                             wire:model.live.debounce.400ms="items.{{ $index }}.precio"
-                                            style="text-align: right; font-weight: 700;" />
+                                            style="text-align: right; font-weight: 700;" {{ $attributes->merge([
+                                            'class' => '[appearance:textfield]
+                                            [&::-webkit-outer-spin-button]:appearance-none
+                                            [&::-webkit-inner-spin-button]:appearance-none',
+                                            'x-on:keydown.up.prevent' => '',
+                                            'x-on:keydown.down.prevent' => '',
+                                            'x-on:wheel.prevent' => '$el.blur()',
+                                            ]) }}/>
                                     </x-filament::input.wrapper>
                                 </div>
                             </td>
@@ -420,8 +435,7 @@
                                 {{ number_format($totalClienteMes, 2) }}
                             </td>
                             <td></td>
-                            <td
-                                style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; font-weight: 800;">
+                            <td style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; font-weight: 800;">
                                 {{ number_format($totalMontoClienteMes, 2) }}
                             </td>
                             <td colspan="2"></td>
