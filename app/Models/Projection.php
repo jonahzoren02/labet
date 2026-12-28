@@ -23,6 +23,7 @@ class Projection extends Model
         'mes',
         'cantidad_proyectada',
         'precio',
+        'divisa',
     ];
 
     /**

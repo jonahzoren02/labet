@@ -18,6 +18,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 class Proyeccion extends Page
@@ -36,6 +37,8 @@ class Proyeccion extends Page
 
     public ?int $seller_id = null;
 
+    public string $linea = 'todas';
+
     public int $anio = 2026;
 
     public int $mes = 1;
@@ -49,6 +52,10 @@ class Proyeccion extends Page
     public float $nueva_cantidad_proyectada = 1.0;
 
     public float $nuevo_precio = 0.0;
+
+    public string $nueva_divisa = 'PEN';
+
+    public float $tipo_cambio = 3.75;
 
     public bool $mostrarModalCliente = false;
 
@@ -110,6 +117,25 @@ class Proyeccion extends Page
         $user = Auth::user();
 
         return $user?->hasRole('admin') ?? false;
+    }
+
+    public function getLineasProperty(): array
+    {
+        return Seller::query()
+            ->whereNotNull('linea')
+            ->where('linea', '!=', '')
+            ->distinct()
+            ->orderBy('linea')
+            ->pluck('linea')
+            ->toArray();
+    }
+
+    public function getVendedoresFiltradosProperty(): Collection
+    {
+        return Seller::query()
+            ->when($this->linea !== 'todas', fn ($q) => $q->where('linea', $this->linea))
+            ->orderBy('nombre')
+            ->get();
     }
 
     public function getMesesProperty(): array
@@ -262,6 +288,7 @@ class Proyeccion extends Page
 
     public function getResumenMensualProperty(): array
     {
+        $tc = max(0.01, (float) $this->tipo_cambio);
         $resumen = [];
         foreach ($this->meses as $num => $nombre) {
             $resumen[$num] = [
@@ -270,7 +297,10 @@ class Proyeccion extends Page
                 'productos_count' => 0,
                 'clientes_count' => 0,
                 'cantidad_proyectada' => 0.0,
-                'monto_proyectado' => 0.0,
+                'monto_pen' => 0.0,
+                'monto_usd' => 0.0,
+                'monto_usd_en_pen' => 0.0,
+                'monto_total_pen' => 0.0,
             ];
         }
 
@@ -280,7 +310,7 @@ class Proyeccion extends Page
 
         $filas = Projection::where('seller_id', $this->seller_id)
             ->where('anio', $this->anio)
-            ->selectRaw('mes, COUNT(*) as productos_count, COUNT(DISTINCT customer_id) as clientes_count, SUM(cantidad_proyectada) as cantidad_proyectada, SUM(cantidad_proyectada * precio) as monto_proyectado')
+            ->selectRaw("mes, COUNT(*) as productos_count, COUNT(DISTINCT customer_id) as clientes_count, SUM(cantidad_proyectada) as cantidad_proyectada, SUM(CASE WHEN divisa != 'USD' OR divisa IS NULL THEN cantidad_proyectada * precio ELSE 0 END) as monto_pen, SUM(CASE WHEN divisa = 'USD' THEN cantidad_proyectada * precio ELSE 0 END) as monto_usd")
             ->groupBy('mes')
             ->get();
 
@@ -290,10 +320,17 @@ class Proyeccion extends Page
                 continue;
             }
 
+            $montoPen = (float) $fila->monto_pen;
+            $montoUsd = (float) $fila->monto_usd;
+            $montoUsdEnPen = $montoUsd * $tc;
+
             $resumen[$mes]['productos_count'] = (int) $fila->productos_count;
             $resumen[$mes]['clientes_count'] = (int) $fila->clientes_count;
             $resumen[$mes]['cantidad_proyectada'] = (float) $fila->cantidad_proyectada;
-            $resumen[$mes]['monto_proyectado'] = (float) $fila->monto_proyectado;
+            $resumen[$mes]['monto_pen'] = $montoPen;
+            $resumen[$mes]['monto_usd'] = $montoUsd;
+            $resumen[$mes]['monto_usd_en_pen'] = $montoUsdEnPen;
+            $resumen[$mes]['monto_total_pen'] = $montoPen + $montoUsdEnPen;
         }
 
         return $resumen;
@@ -301,12 +338,17 @@ class Proyeccion extends Page
 
     public function getResumenAnualMetaProperty(): array
     {
+        $tc = max(0.01, (float) $this->tipo_cambio);
+
         if (! $this->seller_id) {
             return [
                 'total_vendido_anio' => 0.0,
                 'total_vendido_monto' => 0.0,
                 'total_proyectado_guardado' => 0.0,
                 'total_proyectado_tiempo_real' => 0.0,
+                'total_proyectado_monto_pen_tiempo_real' => 0.0,
+                'total_proyectado_monto_usd_tiempo_real' => 0.0,
+                'total_proyectado_usd_en_pen' => 0.0,
                 'total_proyectado_monto_tiempo_real' => 0.0,
                 'meta_anual' => 0.0,
                 'faltante_meta' => 0.0,
@@ -328,29 +370,36 @@ class Proyeccion extends Page
 
         $totalesProyectados = Projection::where('seller_id', $this->seller_id)
             ->where('anio', $this->anio)
-            ->selectRaw('COALESCE(SUM(cantidad_proyectada), 0) as total_cantidad, COALESCE(SUM(cantidad_proyectada * precio), 0) as total_monto')
+            ->selectRaw("COALESCE(SUM(cantidad_proyectada), 0) as total_cantidad, COALESCE(SUM(CASE WHEN divisa != 'USD' OR divisa IS NULL THEN cantidad_proyectada * precio ELSE 0 END), 0) as total_monto_pen, COALESCE(SUM(CASE WHEN divisa = 'USD' THEN cantidad_proyectada * precio ELSE 0 END), 0) as total_monto_usd")
             ->first();
 
         $totalProyectadoGuardado = (float) ($totalesProyectados->total_cantidad ?? 0);
-        $totalProyectadoMontoGuardado = (float) ($totalesProyectados->total_monto ?? 0);
+        $totalProyectadoMontoPenGuardado = (float) ($totalesProyectados->total_monto_pen ?? 0);
+        $totalProyectadoMontoUsdGuardado = (float) ($totalesProyectados->total_monto_usd ?? 0);
 
         // Reemplaza en memoria lo guardado del cliente/mes actual por lo editado en vivo en pantalla.
         $totalProyectadoTiempoReal = $totalProyectadoGuardado;
-        $totalProyectadoMontoTiempoReal = $totalProyectadoMontoGuardado;
+        $totalProyectadoMontoPenTiempoReal = $totalProyectadoMontoPenGuardado;
+        $totalProyectadoMontoUsdTiempoReal = $totalProyectadoMontoUsdGuardado;
         if ($this->customer_id) {
             $guardadoClienteMes = Projection::where('seller_id', $this->seller_id)
                 ->where('customer_id', $this->customer_id)
                 ->where('anio', $this->anio)
                 ->where('mes', $this->mes)
-                ->selectRaw('COALESCE(SUM(cantidad_proyectada), 0) as total_cantidad, COALESCE(SUM(cantidad_proyectada * precio), 0) as total_monto')
+                ->selectRaw("COALESCE(SUM(cantidad_proyectada), 0) as total_cantidad, COALESCE(SUM(CASE WHEN divisa != 'USD' OR divisa IS NULL THEN cantidad_proyectada * precio ELSE 0 END), 0) as total_monto_pen, COALESCE(SUM(CASE WHEN divisa = 'USD' THEN cantidad_proyectada * precio ELSE 0 END), 0) as total_monto_usd")
                 ->first();
 
             $enPantallaCantidad = (float) collect($this->items)->sum(fn ($item) => (float) ($item['cantidad_proyectada'] ?? 0));
-            $enPantallaMonto = (float) collect($this->items)->sum(fn ($item) => (float) ($item['cantidad_proyectada'] ?? 0) * (float) ($item['precio'] ?? 0));
+            $enPantallaMontoPen = (float) collect($this->items)->sum(fn ($item) => ($item['divisa'] ?? 'PEN') !== 'USD' ? (float) ($item['cantidad_proyectada'] ?? 0) * (float) ($item['precio'] ?? 0) : 0.0);
+            $enPantallaMontoUsd = (float) collect($this->items)->sum(fn ($item) => ($item['divisa'] ?? 'PEN') === 'USD' ? (float) ($item['cantidad_proyectada'] ?? 0) * (float) ($item['precio'] ?? 0) : 0.0);
 
             $totalProyectadoTiempoReal = max(0.0, $totalProyectadoGuardado - (float) ($guardadoClienteMes->total_cantidad ?? 0) + $enPantallaCantidad);
-            $totalProyectadoMontoTiempoReal = max(0.0, $totalProyectadoMontoGuardado - (float) ($guardadoClienteMes->total_monto ?? 0) + $enPantallaMonto);
+            $totalProyectadoMontoPenTiempoReal = max(0.0, $totalProyectadoMontoPenGuardado - (float) ($guardadoClienteMes->total_monto_pen ?? 0) + $enPantallaMontoPen);
+            $totalProyectadoMontoUsdTiempoReal = max(0.0, $totalProyectadoMontoUsdGuardado - (float) ($guardadoClienteMes->total_monto_usd ?? 0) + $enPantallaMontoUsd);
         }
+
+        $totalProyectadoUsdEnPen = $totalProyectadoMontoUsdTiempoReal * $tc;
+        $totalProyectadoMontoTiempoReal = $totalProyectadoMontoPenTiempoReal + $totalProyectadoUsdEnPen;
 
         $metaAnual = (float) (SellerGoal::where('seller_id', $this->seller_id)
             ->where('anio', $this->anio)
@@ -361,12 +410,35 @@ class Proyeccion extends Page
             'total_vendido_monto' => $totalVendidoMonto,
             'total_proyectado_guardado' => $totalProyectadoGuardado,
             'total_proyectado_tiempo_real' => $totalProyectadoTiempoReal,
+            'total_proyectado_monto_pen_tiempo_real' => $totalProyectadoMontoPenTiempoReal,
+            'total_proyectado_monto_usd_tiempo_real' => $totalProyectadoMontoUsdTiempoReal,
+            'total_proyectado_usd_en_pen' => $totalProyectadoUsdEnPen,
             'total_proyectado_monto_tiempo_real' => $totalProyectadoMontoTiempoReal,
             'meta_anual' => $metaAnual,
             'faltante_meta' => max(0.0, $metaAnual - $totalProyectadoTiempoReal),
             'excedente_meta' => max(0.0, $totalProyectadoTiempoReal - $metaAnual),
             'porcentaje_avance' => $metaAnual > 0 ? round(($totalProyectadoTiempoReal / $metaAnual) * 100, 1) : 0.0,
         ];
+    }
+
+    public function updatedTipoCambio(): void
+    {
+        $this->tipo_cambio = max(0.01, (float) $this->tipo_cambio);
+    }
+
+    public function updatedLinea(): void
+    {
+        if (! $this->esAdmin) {
+            $this->linea = 'todas';
+
+            return;
+        }
+
+        $vendedores = $this->vendedoresFiltrados;
+        if (! $vendedores->contains('id', $this->seller_id)) {
+            $this->seller_id = $vendedores->first()?->id;
+            $this->updatedSellerId();
+        }
     }
 
     public function updatedSellerId(): void
@@ -493,6 +565,7 @@ class Proyeccion extends Page
             'umd' => $proy->product?->umd ?? 'UND',
             'cantidad_proyectada' => (float) $proy->cantidad_proyectada,
             'precio' => (float) ($proy->precio ?? 0),
+            'divisa' => $this->normalizarDivisa($proy->divisa),
             'is_saved' => true,
         ])->values()->toArray();
     }
@@ -524,15 +597,18 @@ class Proyeccion extends Page
 
         $cantidad = max(0.0, (float) $this->nueva_cantidad_proyectada);
         $precio = max(0.0, (float) $this->nuevo_precio);
+        $divisa = $this->normalizarDivisa($this->nueva_divisa);
 
         foreach ($this->items as $index => $item) {
             if ((int) $item['product_id'] === $producto->id) {
                 $this->items[$index]['cantidad_proyectada'] = $cantidad;
                 $this->items[$index]['precio'] = $precio;
+                $this->items[$index]['divisa'] = $divisa;
                 $this->items[$index]['is_saved'] = false;
                 $this->nuevo_producto_id = null;
                 $this->nueva_cantidad_proyectada = 1.0;
                 $this->nuevo_precio = 0.0;
+                $this->nueva_divisa = 'PEN';
 
                 return;
             }
@@ -545,12 +621,14 @@ class Proyeccion extends Page
             'umd' => $producto->umd ?? 'UND',
             'cantidad_proyectada' => $cantidad,
             'precio' => $precio,
+            'divisa' => $divisa,
             'is_saved' => false,
         ];
 
         $this->nuevo_producto_id = null;
         $this->nueva_cantidad_proyectada = 1.0;
         $this->nuevo_precio = 0.0;
+        $this->nueva_divisa = 'PEN';
     }
 
     public function quitarProducto(int $index): void
@@ -586,6 +664,9 @@ class Proyeccion extends Page
         if (in_array($field, ['cantidad_proyectada', 'precio'], true) && isset($this->items[$index])) {
             $this->items[$index][$field] = max(0.0, (float) $this->items[$index][$field]);
             $this->items[$index]['is_saved'] = false;
+        } elseif ($field === 'divisa' && isset($this->items[$index])) {
+            $this->items[$index]['divisa'] = $this->normalizarDivisa((string) $this->items[$index]['divisa']);
+            $this->items[$index]['is_saved'] = false;
         }
     }
 
@@ -603,6 +684,7 @@ class Proyeccion extends Page
         foreach ($this->items as $index => $item) {
             $cantidad = max(0.0, (float) $item['cantidad_proyectada']);
             $precio = max(0.0, (float) ($item['precio'] ?? 0));
+            $divisa = $this->normalizarDivisa($item['divisa'] ?? 'PEN');
 
             Projection::updateOrCreate(
                 [
@@ -615,11 +697,13 @@ class Proyeccion extends Page
                 [
                     'cantidad_proyectada' => $cantidad,
                     'precio' => $precio,
+                    'divisa' => $divisa,
                 ]
             );
 
             $this->items[$index]['cantidad_proyectada'] = $cantidad;
             $this->items[$index]['precio'] = $precio;
+            $this->items[$index]['divisa'] = $divisa;
             $this->items[$index]['is_saved'] = true;
         }
 
@@ -683,5 +767,269 @@ class Proyeccion extends Page
             ->body("Se registró {$cliente->razon_social} y quedó seleccionado para proyectar.")
             ->success()
             ->send();
+    }
+
+    public function descargarCsv(bool $global = false): ?StreamedResponse
+    {
+        $datos = $this->prepararDatosReporte($global);
+        if ($datos === null) {
+            return null;
+        }
+
+        $sufijo = $datos['esGlobal']
+            ? ($datos['lineaFiltro'] ? str($datos['lineaFiltro'])->slug('_')->toString() : 'global')
+            : str($datos['vendedorNombre'] ?? 'vendedor')->slug('_')->toString();
+        $filename = "proyecciones_{$datos['anio']}_{$sufijo}.csv";
+
+        return response()->streamDownload(function () use ($datos): void {
+            $handle = fopen('php://output', 'w');
+            if ($handle === false) {
+                return;
+            }
+
+            // BOM UTF-8 para compatibilidad de tildes en Excel.
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            $encabezado = ['Vendedor', 'Línea', 'Tipo Cambio'];
+            foreach ($this->meses as $nombreMes) {
+                $abrev = mb_substr($nombreMes, 0, 3);
+                $encabezado[] = "{$abrev} Cant.";
+                $encabezado[] = "{$abrev} PEN";
+                $encabezado[] = "{$abrev} USD";
+                $encabezado[] = "{$abrev} USD->PEN";
+                $encabezado[] = "{$abrev} Total S/";
+            }
+            $encabezado[] = 'Total Cantidad';
+            $encabezado[] = 'Total PEN';
+            $encabezado[] = 'Total USD';
+            $encabezado[] = 'Total USD->PEN';
+            $encabezado[] = 'Total General S/';
+            fputcsv($handle, $encabezado);
+
+            $tcTexto = number_format($datos['tipoCambio'], 2, '.', '');
+
+            foreach ($datos['filas'] as $fila) {
+                $linea = [$fila['vendedor'], $fila['linea'], $tcTexto];
+                foreach ($this->meses as $numMes => $nombreMes) {
+                    $linea[] = number_format($fila['meses'][$numMes]['cantidad'], 2, '.', '');
+                    $linea[] = number_format($fila['meses'][$numMes]['monto_pen'], 2, '.', '');
+                    $linea[] = number_format($fila['meses'][$numMes]['monto_usd'], 2, '.', '');
+                    $linea[] = number_format($fila['meses'][$numMes]['monto_usd_en_pen'], 2, '.', '');
+                    $linea[] = number_format($fila['meses'][$numMes]['monto_total_pen'], 2, '.', '');
+                }
+                $linea[] = number_format($fila['total_cantidad'], 2, '.', '');
+                $linea[] = number_format($fila['total_monto_pen'], 2, '.', '');
+                $linea[] = number_format($fila['total_monto_usd'], 2, '.', '');
+                $linea[] = number_format($fila['total_usd_en_pen'], 2, '.', '');
+                $linea[] = number_format($fila['total_monto_total_pen'], 2, '.', '');
+                fputcsv($handle, $linea);
+            }
+
+            if ($datos['esGlobal'] && count($datos['filas']) > 1) {
+                $totales = ['TOTAL GENERAL', '', $tcTexto];
+                foreach ($this->meses as $numMes => $nombreMes) {
+                    $totales[] = number_format($datos['totales']['meses'][$numMes]['cantidad'], 2, '.', '');
+                    $totales[] = number_format($datos['totales']['meses'][$numMes]['monto_pen'], 2, '.', '');
+                    $totales[] = number_format($datos['totales']['meses'][$numMes]['monto_usd'], 2, '.', '');
+                    $totales[] = number_format($datos['totales']['meses'][$numMes]['monto_usd_en_pen'], 2, '.', '');
+                    $totales[] = number_format($datos['totales']['meses'][$numMes]['monto_total_pen'], 2, '.', '');
+                }
+                $totales[] = number_format($datos['totales']['total_cantidad'], 2, '.', '');
+                $totales[] = number_format($datos['totales']['total_monto_pen'], 2, '.', '');
+                $totales[] = number_format($datos['totales']['total_monto_usd'], 2, '.', '');
+                $totales[] = number_format($datos['totales']['total_usd_en_pen'], 2, '.', '');
+                $totales[] = number_format($datos['totales']['total_monto_total_pen'], 2, '.', '');
+                fputcsv($handle, $totales);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function descargarPdf(bool $global = false): ?StreamedResponse
+    {
+        $datos = $this->prepararDatosReporte($global);
+        if ($datos === null) {
+            return null;
+        }
+
+        $html = view('filament.pages.proyeccion-pdf', [
+            'anio' => $datos['anio'],
+            'esGlobal' => $datos['esGlobal'],
+            'lineaFiltro' => $datos['lineaFiltro'],
+            'vendedorNombre' => $datos['vendedorNombre'],
+            'tipoCambio' => $datos['tipoCambio'],
+            'meses' => $this->meses,
+            'filas' => $datos['filas'],
+            'totales' => $datos['totales'],
+        ])->render();
+
+        $pdfFacade = 'Barryvdh\\DomPDF\\Facade\\Pdf';
+        if (class_exists($pdfFacade)) {
+            $sufijo = $datos['esGlobal']
+                ? ($datos['lineaFiltro'] ? str($datos['lineaFiltro'])->slug('_')->toString() : 'global')
+                : str($datos['vendedorNombre'] ?? 'vendedor')->slug('_')->toString();
+            $filename = "proyecciones_{$datos['anio']}_{$sufijo}.pdf";
+
+            return response()->streamDownload(function () use ($pdfFacade, $html): void {
+                echo $pdfFacade::loadHTML($html)->setPaper('a4', 'landscape')->output();
+            }, $filename, [
+                'Content-Type' => 'application/pdf',
+            ]);
+        }
+
+        $this->dispatch('imprimir-proyeccion-pdf', html: $html);
+
+        return null;
+    }
+
+    /**
+     * @return array{
+     *     anio: int,
+     *     esGlobal: bool,
+     *     lineaFiltro: ?string,
+     *     vendedorNombre: ?string,
+     *     filas: array<int, array<string, mixed>>,
+     *     totales: array<string, mixed>
+     * }|null
+     */
+    private function prepararDatosReporte(bool $global): ?array
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user || ! $user->hasRole(['admin', 'seller'])) {
+            return null;
+        }
+
+        $esAdmin = $this->esAdmin;
+        $esGlobal = $esAdmin && $global;
+        $sellerId = $esAdmin ? ($esGlobal ? null : $this->seller_id) : $user->seller_id;
+        $lineaFiltro = $esGlobal && $this->linea !== 'todas' ? $this->linea : null;
+
+        if (! $esGlobal && ! $sellerId) {
+            Notification::make()
+                ->title('Selecciona un vendedor para descargar el reporte')
+                ->warning()
+                ->send();
+
+            return null;
+        }
+
+        $sellers = Seller::query()
+            ->when($sellerId !== null, fn ($q) => $q->where('id', $sellerId))
+            ->when($lineaFiltro !== null, fn ($q) => $q->where('linea', $lineaFiltro))
+            ->orderBy('nombre')
+            ->get();
+
+        if ($sellers->isEmpty()) {
+            Notification::make()
+                ->title('No se encontraron vendedores para el reporte')
+                ->warning()
+                ->send();
+
+            return null;
+        }
+
+        $tc = max(0.01, (float) $this->tipo_cambio);
+        $sellerIds = $sellers->pluck('id')->all();
+
+        $proyecciones = Projection::query()
+            ->where('anio', $this->anio)
+            ->whereIn('seller_id', $sellerIds)
+            ->selectRaw("seller_id, mes, COALESCE(SUM(cantidad_proyectada), 0) as cantidad, COALESCE(SUM(CASE WHEN divisa != 'USD' OR divisa IS NULL THEN cantidad_proyectada * precio ELSE 0 END), 0) as monto_pen, COALESCE(SUM(CASE WHEN divisa = 'USD' THEN cantidad_proyectada * precio ELSE 0 END), 0) as monto_usd")
+            ->groupBy('seller_id', 'mes')
+            ->get()
+            ->groupBy('seller_id');
+
+        $totalesGlobales = [
+            'meses' => [],
+            'total_cantidad' => 0.0,
+            'total_monto_pen' => 0.0,
+            'total_monto_usd' => 0.0,
+            'total_usd_en_pen' => 0.0,
+            'total_monto_total_pen' => 0.0,
+        ];
+        foreach ($this->meses as $numMes => $nombreMes) {
+            $totalesGlobales['meses'][$numMes] = [
+                'cantidad' => 0.0,
+                'monto_pen' => 0.0,
+                'monto_usd' => 0.0,
+                'monto_usd_en_pen' => 0.0,
+                'monto_total_pen' => 0.0,
+            ];
+        }
+
+        $filas = [];
+        foreach ($sellers as $seller) {
+            $porMes = ($proyecciones->get($seller->id) ?? collect())->keyBy('mes');
+            $mesesFila = [];
+            $totalCantidad = 0.0;
+            $totalMontoPen = 0.0;
+            $totalMontoUsd = 0.0;
+            $totalUsdEnPen = 0.0;
+            $totalMontoTotalPen = 0.0;
+
+            foreach ($this->meses as $numMes => $nombreMes) {
+                $registro = $porMes->get($numMes);
+                $cantidad = (float) ($registro->cantidad ?? 0);
+                $montoPen = (float) ($registro->monto_pen ?? 0);
+                $montoUsd = (float) ($registro->monto_usd ?? 0);
+                $usdEnPen = $montoUsd * $tc;
+                $totalMesPen = $montoPen + $usdEnPen;
+
+                $mesesFila[$numMes] = [
+                    'cantidad' => $cantidad,
+                    'monto_pen' => $montoPen,
+                    'monto_usd' => $montoUsd,
+                    'monto_usd_en_pen' => $usdEnPen,
+                    'monto_total_pen' => $totalMesPen,
+                ];
+                $totalCantidad += $cantidad;
+                $totalMontoPen += $montoPen;
+                $totalMontoUsd += $montoUsd;
+                $totalUsdEnPen += $usdEnPen;
+                $totalMontoTotalPen += $totalMesPen;
+
+                $totalesGlobales['meses'][$numMes]['cantidad'] += $cantidad;
+                $totalesGlobales['meses'][$numMes]['monto_pen'] += $montoPen;
+                $totalesGlobales['meses'][$numMes]['monto_usd'] += $montoUsd;
+                $totalesGlobales['meses'][$numMes]['monto_usd_en_pen'] += $usdEnPen;
+                $totalesGlobales['meses'][$numMes]['monto_total_pen'] += $totalMesPen;
+            }
+
+            $totalesGlobales['total_cantidad'] += $totalCantidad;
+            $totalesGlobales['total_monto_pen'] += $totalMontoPen;
+            $totalesGlobales['total_monto_usd'] += $totalMontoUsd;
+            $totalesGlobales['total_usd_en_pen'] += $totalUsdEnPen;
+            $totalesGlobales['total_monto_total_pen'] += $totalMontoTotalPen;
+
+            $filas[] = [
+                'vendedor' => $seller->nombre,
+                'linea' => $seller->linea ?? '',
+                'meses' => $mesesFila,
+                'total_cantidad' => $totalCantidad,
+                'total_monto_pen' => $totalMontoPen,
+                'total_monto_usd' => $totalMontoUsd,
+                'total_usd_en_pen' => $totalUsdEnPen,
+                'total_monto_total_pen' => $totalMontoTotalPen,
+            ];
+        }
+
+        return [
+            'anio' => $this->anio,
+            'esGlobal' => $esGlobal,
+            'lineaFiltro' => $lineaFiltro,
+            'vendedorNombre' => $esGlobal ? null : $sellers->first()?->nombre,
+            'tipoCambio' => $tc,
+            'filas' => $filas,
+            'totales' => $totalesGlobales,
+        ];
+    }
+
+    private function normalizarDivisa(?string $divisa): string
+    {
+        return strtoupper((string) $divisa) === 'USD' ? 'USD' : 'PEN';
     }
 }

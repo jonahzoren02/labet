@@ -13,6 +13,23 @@
             <div
                 style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.25rem; align-items: end; margin-top: 0.5rem;">
 
+                {{-- Línea de Ventas (solo Admin) --}}
+                @if($this->esAdmin)
+                <div>
+                    <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
+                        Línea de Ventas
+                    </label>
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select wire:model.live="linea">
+                            <option value="todas">Todas las líneas</option>
+                            @foreach($this->lineas as $l)
+                            <option value="{{ $l }}">{{ $l }}</option>
+                            @endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </div>
+                @endif
+
                 {{-- Vendedor --}}
                 <div>
                     <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
@@ -30,7 +47,7 @@
                     @else
                     <x-filament::input.wrapper>
                         <x-filament::input.select wire:model.live="seller_id">
-                            @foreach(\App\Models\Seller::orderBy('nombre')->get() as $s)
+                            @foreach($this->vendedoresFiltrados as $s)
                             <option value="{{ $s->id }}">{{ $s->nombre }} ({{ $s->linea }})</option>
                             @endforeach
                         </x-filament::input.select>
@@ -98,6 +115,56 @@
                         </x-filament::input.select>
                     </x-filament::input.wrapper>
                 </div>
+
+                {{-- Tipo de cambio USD -> PEN --}}
+                <div>
+                    <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem;">
+                        Tipo de Cambio (USD → PEN)
+                    </label>
+                    <x-filament::input.wrapper>
+                        <x-filament::input type="number" step="0.01" min="0.01"
+                            wire:model.live.debounce.400ms="tipo_cambio" style="text-align: right; font-weight: 600;" />
+                    </x-filament::input.wrapper>
+                </div>
+            </div>
+
+            {{-- Descarga de Reporte Anual --}}
+            <div
+                style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;">
+                <span style="font-size: 0.8rem; opacity: 0.75;">
+                    Descargar resumen mensual (cantidad y monto) y total anual para {{ $this->anio }}:
+                </span>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                    @if(! $this->esAdmin && $this->seller_id)
+                    <x-filament::button wire:click="descargarCsv(false)" size="sm" color="success"
+                        icon="heroicon-o-arrow-down-tray">
+                        Descargar CSV
+                    </x-filament::button>
+                    <x-filament::button wire:click="descargarPdf(false)" size="sm" color="gray"
+                        icon="heroicon-o-document-arrow-down">
+                        Descargar PDF
+                    </x-filament::button>
+                    @elseif($this->esAdmin)
+                    @if($this->seller_id)
+                    <x-filament::button wire:click="descargarCsv(false)" size="sm" color="success"
+                        icon="heroicon-o-arrow-down-tray">
+                        CSV Vendedor
+                    </x-filament::button>
+                    <x-filament::button wire:click="descargarPdf(false)" size="sm" color="gray"
+                        icon="heroicon-o-document-arrow-down">
+                        PDF Vendedor
+                    </x-filament::button>
+                    @endif
+                    <x-filament::button wire:click="descargarCsv(true)" size="sm" color="primary"
+                        icon="heroicon-o-arrow-down-tray">
+                        CSV Global
+                    </x-filament::button>
+                    <x-filament::button wire:click="descargarPdf(true)" size="sm" color="primary"
+                        icon="heroicon-o-document-arrow-down">
+                        PDF Global
+                    </x-filament::button>
+                    @endif
+                </div>
             </div>
         </x-filament::section>
 
@@ -137,8 +204,15 @@
                     <div style="font-size: 1.5rem; font-weight: 800; color: #10b981; margin-top: 0.25rem;">
                         {{ number_format($resumen['total_proyectado_tiempo_real'], 2) }}
                     </div>
-                    <div style="font-size: 0.8rem; color: #10b981; font-weight: 600; margin-top: 0.15rem;">
-                        Monto: S/ {{ number_format($resumen['total_proyectado_monto_tiempo_real'], 2) }}
+                    <div style="font-size: 0.78rem; font-weight: 600; margin-top: 0.2rem; opacity: 0.85;">
+                        PEN: S/ {{ number_format($resumen['total_proyectado_monto_pen_tiempo_real'], 2) }} ·
+                        USD: US$ {{ number_format($resumen['total_proyectado_monto_usd_tiempo_real'], 2) }}
+                    </div>
+                    <div style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.1rem;">
+                        USD→PEN (TC {{ number_format($this->tipo_cambio, 2) }}): S/ {{ number_format($resumen['total_proyectado_usd_en_pen'], 2) }}
+                    </div>
+                    <div style="font-size: 0.82rem; color: #10b981; font-weight: 700; margin-top: 0.15rem;">
+                        Total S/: S/ {{ number_format($resumen['total_proyectado_monto_tiempo_real'], 2) }}
                     </div>
                 </div>
 
@@ -222,8 +296,20 @@
                         {{ number_format($infoMes['cantidad_proyectada'], 2) }}
                     </div>
                     <div
-                        style="font-size: 0.78rem; font-weight: 700; opacity: {{ $tieneProyeccion ? '0.85' : '0.45' }};">
-                        S/ {{ number_format($infoMes['monto_proyectado'], 2) }}
+                        style="font-size: 0.75rem; font-weight: 600; opacity: {{ $tieneProyeccion ? '0.85' : '0.45' }};">
+                        PEN: S/ {{ number_format($infoMes['monto_pen'], 2) }}
+                    </div>
+                    <div
+                        style="font-size: 0.75rem; font-weight: 600; opacity: {{ $tieneProyeccion ? '0.85' : '0.45' }};">
+                        USD: US$ {{ number_format($infoMes['monto_usd'], 2) }}
+                    </div>
+                    <div
+                        style="font-size: 0.72rem; opacity: {{ $tieneProyeccion ? '0.75' : '0.4' }};">
+                        USD→PEN: S/ {{ number_format($infoMes['monto_usd_en_pen'], 2) }}
+                    </div>
+                    <div
+                        style="font-size: 0.78rem; font-weight: 700; color: {{ $tieneProyeccion ? '#10b981' : 'inherit' }}; opacity: {{ $tieneProyeccion ? '0.95' : '0.45' }};">
+                        Total: S/ {{ number_format($infoMes['monto_total_pen'], 2) }}
                     </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
                         <x-filament::badge :color="$tieneProyeccion ? 'success' : 'gray'" size="sm">
@@ -315,13 +401,25 @@
                     </x-filament::input.wrapper>
                 </div>
 
+                <div style="width: 7.5rem;">
+                    <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
+                        Divisa
+                    </label>
+                    <x-filament::input.wrapper size="sm">
+                        <x-filament::input.select wire:model="nueva_divisa">
+                            <option value="PEN">PEN (S/)</option>
+                            <option value="USD">USD ($)</option>
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </div>
+
                 <div style="width: 9rem;">
                     <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.3rem;">
                         Subtotal
                     </label>
                     <x-filament::input.wrapper size="sm">
                         <x-filament::input type="text" readonly
-                            x-bind:value="(Number($wire.nueva_cantidad_proyectada || 0) * Number($wire.nuevo_precio || 0)).toFixed(2)"
+                            x-bind:value="($wire.nueva_divisa === 'USD' ? 'US$ ' : 'S/ ') + (Number($wire.nueva_cantidad_proyectada || 0) * Number($wire.nuevo_precio || 0)).toFixed(2)"
                             style="text-align: right; font-weight: 700; opacity: 0.85;" />
                     </x-filament::input.wrapper>
                 </div>
@@ -341,6 +439,7 @@
                             <th style="padding: 0.75rem 1rem; text-align: left;">Producto / Detalle</th>
                             <th style="padding: 0.75rem 1rem; text-align: center;">U.M.D.</th>
                             <th style="padding: 0.75rem 1rem; text-align: right; width: 11rem;">Cantidad Proyectada</th>
+                            <th style="padding: 0.75rem 1rem; text-align: center; width: 7.5rem;">Divisa</th>
                             <th style="padding: 0.75rem 1rem; text-align: right; width: 10rem;">Precio</th>
                             <th style="padding: 0.75rem 1rem; text-align: right; width: 10rem;">Total</th>
                             <th style="padding: 0.75rem 1rem; text-align: center; width: 7rem;">Estado</th>
@@ -350,15 +449,21 @@
                     <tbody>
                         @php
                         $totalClienteMes = 0;
-                        $totalMontoClienteMes = 0;
+                        $totalMontoPenClienteMes = 0;
+                        $totalMontoUsdClienteMes = 0;
                         @endphp
                         @foreach($this->items as $index => $item)
                         @php
                         $cantidadItem = (float) $item['cantidad_proyectada'];
                         $precioItem = (float) ($item['precio'] ?? 0);
+                        $divisaItem = ($item['divisa'] ?? 'PEN') === 'USD' ? 'USD' : 'PEN';
                         $subtotalItem = $cantidadItem * $precioItem;
                         $totalClienteMes += $cantidadItem;
-                        $totalMontoClienteMes += $subtotalItem;
+                        if ($divisaItem === 'USD') {
+                            $totalMontoUsdClienteMes += $subtotalItem;
+                        } else {
+                            $totalMontoPenClienteMes += $subtotalItem;
+                        }
                         @endphp
                         <tr style="border-bottom: 1px solid rgba(128, 128, 128, 0.15);">
                             <td
@@ -388,6 +493,14 @@
                                     </x-filament::input.wrapper>
                                 </div>
                             </td>
+                            <td style="padding: 0.5rem 1rem; text-align: center;">
+                                <x-filament::input.wrapper size="sm">
+                                    <x-filament::input.select wire:model.live="items.{{ $index }}.divisa">
+                                        <option value="PEN">PEN</option>
+                                        <option value="USD">USD</option>
+                                    </x-filament::input.select>
+                                </x-filament::input.wrapper>
+                            </td>
                             <td style="padding: 0.5rem 1rem; text-align: right;">
                                 <div style="max-width: 8.5rem; margin-left: auto;">
                                     <x-filament::input.wrapper size="sm">
@@ -405,7 +518,7 @@
                                 </div>
                             </td>
                             <td style="padding: 0.75rem 1rem; text-align: right; font-weight: 700;">
-                                {{ number_format($subtotalItem, 2) }}
+                                {{ $divisaItem === 'USD' ? 'US$' : 'S/' }} {{ number_format($subtotalItem, 2) }}
                             </td>
                             <td style="padding: 0.75rem 1rem; text-align: center;">
                                 @if($item['is_saved'])
@@ -424,6 +537,11 @@
                         @endforeach
                     </tbody>
                     <tfoot>
+                        @php
+                        $tcActual = max(0.01, (float) $this->tipo_cambio);
+                        $usdEnPenClienteMes = $totalMontoUsdClienteMes * $tcActual;
+                        $totalGeneralPenClienteMes = $totalMontoPenClienteMes + $usdEnPenClienteMes;
+                        @endphp
                         <tr
                             style="border-top: 2px solid rgba(128, 128, 128, 0.25); background: rgba(128, 128, 128, 0.05); font-weight: 700;">
                             <td colspan="3"
@@ -434,9 +552,14 @@
                                 style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; color: #10b981; font-weight: 800;">
                                 {{ number_format($totalClienteMes, 2) }}
                             </td>
-                            <td></td>
-                            <td style="padding: 0.75rem 1rem; text-align: right; font-size: 1.1rem; font-weight: 800;">
-                                {{ number_format($totalMontoClienteMes, 2) }}
+                            <td colspan="2"></td>
+                            <td style="padding: 0.75rem 1rem; text-align: right; font-size: 0.85rem; font-weight: 700;">
+                                <div>PEN: S/ {{ number_format($totalMontoPenClienteMes, 2) }}</div>
+                                <div>USD: US$ {{ number_format($totalMontoUsdClienteMes, 2) }}</div>
+                                <div style="font-size: 0.75rem; opacity: 0.75;">USD→PEN (TC {{ number_format($tcActual, 2) }}): S/ {{ number_format($usdEnPenClienteMes, 2) }}</div>
+                                <div style="color: #10b981; font-size: 0.95rem; font-weight: 800; margin-top: 0.15rem;">
+                                    Total S/: S/ {{ number_format($totalGeneralPenClienteMes, 2) }}
+                                </div>
                             </td>
                             <td colspan="2"></td>
                         </tr>
@@ -535,4 +658,29 @@
         @endif
 
     </div>
+
+    <div
+        x-on:imprimir-proyeccion-pdf.window="
+            const html = $event.detail.html;
+            const win = window.open('', '_blank');
+            if (win) {
+                win.document.open();
+                win.document.write(html);
+                win.document.close();
+                win.focus();
+                setTimeout(() => win.print(), 250);
+            } else {
+                const iframe = document.createElement('iframe');
+                iframe.style.display = 'none';
+                document.body.appendChild(iframe);
+                iframe.contentDocument.open();
+                iframe.contentDocument.write(html);
+                iframe.contentDocument.close();
+                setTimeout(() => {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                    setTimeout(() => iframe.remove(), 1000);
+                }, 250);
+            }
+        "></div>
 </x-filament-panels::page>
