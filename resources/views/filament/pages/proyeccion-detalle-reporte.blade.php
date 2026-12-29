@@ -145,39 +145,35 @@
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Cliente</th>
                                     <th>Producto</th>
                                     <th class="center">Unidad</th>
                                     <th class="num">Cantidad</th>
-                                    <th class="num">Precio</th>
+                                    <th class="num">Precio Prom. (S/)</th>
                                     <th class="center">Divisa</th>
-                                    <th class="num">Total</th>
                                     <th class="num">Total en S/ (TC {{ number_format($tipoCambio, 2) }})</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($mesInfo['filas'] as $fila)
                                     <tr>
-                                        <td>{{ $fila['cliente'] }}</td>
                                         <td>{{ $fila['producto'] }}</td>
                                         <td class="center">{{ $fila['unidad'] }}</td>
                                         <td class="num">{{ number_format($fila['cantidad'], 2) }}</td>
-                                        <td class="num">{{ number_format($fila['precio'], 2) }}</td>
+                                        <td class="num">S/ {{ number_format($fila['precio'], 2) }}</td>
                                         <td class="center">{{ $fila['divisa'] }}</td>
-                                        <td class="num">{{ $fila['divisa'] === 'USD' ? 'US$' : 'S/' }} {{ number_format($fila['total_origen'], 2) }}</td>
                                         <td class="num">S/ {{ number_format($fila['total_soles'], 2) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="3" class="num">TOTAL {{ mb_strtoupper($mesInfo['nombre']) }}:</td>
+                                    <td colspan="2" class="num">TOTAL {{ mb_strtoupper($mesInfo['nombre']) }}:</td>
                                     <td class="num">{{ number_format($mesInfo['totales']['cantidad'], 2) }}</td>
                                     <td colspan="2" class="num">
                                         PEN: S/ {{ number_format($mesInfo['totales']['monto_pen'], 2) }} |
-                                        USD: US$ {{ number_format($mesInfo['totales']['monto_usd'], 2) }}
+                                        USD: US$ {{ number_format($mesInfo['totales']['monto_usd'], 2) }} |
+                                        Conv.: S/ {{ number_format($mesInfo['totales']['monto_usd_en_pen'], 2) }}
                                     </td>
-                                    <td class="num">Conv.: S/ {{ number_format($mesInfo['totales']['monto_usd_en_pen'], 2) }}</td>
                                     <td class="num">S/ {{ number_format($mesInfo['totales']['monto_total_pen'], 2) }}</td>
                                 </tr>
                             </tfoot>

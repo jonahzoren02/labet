@@ -1215,7 +1215,7 @@ class Proyeccion extends Page
 
             foreach ($this->meses as $numMes => $nombreMes) {
                 $itemsMes = $registrosVendedor->get($numMes) ?? collect();
-                $filasMes = [];
+                $agrupadosPorProducto = [];
                 $totMes = [
                     'cantidad' => 0.0,
                     'monto_pen' => 0.0,
@@ -1231,16 +1231,25 @@ class Proyeccion extends Page
                     $totalOrigen = $cantidad * $precio;
                     $totalSoles = $divisa === 'USD' ? $totalOrigen * $tc : $totalOrigen;
 
-                    $filasMes[] = [
-                        'cliente' => $proy->customer?->razon_social ?? 'Cliente no especificado',
-                        'producto' => ($proy->product?->codigo ? "[{$proy->product->codigo}] " : '') . ($proy->product?->detalle ?? 'Producto'),
-                        'unidad' => $proy->product?->umd ?? 'UND',
-                        'cantidad' => $cantidad,
-                        'precio' => $precio,
-                        'divisa' => $divisa,
-                        'total_origen' => $totalOrigen,
-                        'total_soles' => $totalSoles,
-                    ];
+                    $productKey = (string) $proy->product_id;
+                    if (! isset($agrupadosPorProducto[$productKey])) {
+                        $agrupadosPorProducto[$productKey] = [
+                            'producto' => ($proy->product?->codigo ? "[{$proy->product->codigo}] " : '') . ($proy->product?->detalle ?? 'Producto'),
+                            'unidad' => $proy->product?->umd ?? 'UND',
+                            'cantidad' => 0.0,
+                            'total_soles' => 0.0,
+                            'tiene_pen' => false,
+                            'tiene_usd' => false,
+                        ];
+                    }
+
+                    $agrupadosPorProducto[$productKey]['cantidad'] += $cantidad;
+                    $agrupadosPorProducto[$productKey]['total_soles'] += $totalSoles;
+                    if ($divisa === 'USD') {
+                        $agrupadosPorProducto[$productKey]['tiene_usd'] = true;
+                    } else {
+                        $agrupadosPorProducto[$productKey]['tiene_pen'] = true;
+                    }
 
                     $totMes['cantidad'] += $cantidad;
                     if ($divisa === 'USD') {
@@ -1251,6 +1260,25 @@ class Proyeccion extends Page
                     }
                     $totMes['monto_total_pen'] += $totalSoles;
                 }
+
+                $filasMes = array_map(function (array $grupo): array {
+                    $cantidad = $grupo['cantidad'];
+                    $totalSoles = $grupo['total_soles'];
+                    $divisaLabel = match (true) {
+                        $grupo['tiene_pen'] && $grupo['tiene_usd'] => 'PEN / USD → PEN',
+                        $grupo['tiene_usd'] => 'USD → PEN',
+                        default => 'PEN',
+                    };
+
+                    return [
+                        'producto' => $grupo['producto'],
+                        'unidad' => $grupo['unidad'],
+                        'cantidad' => $cantidad,
+                        'precio' => $cantidad > 0 ? $totalSoles / $cantidad : 0.0,
+                        'divisa' => $divisaLabel,
+                        'total_soles' => $totalSoles,
+                    ];
+                }, array_values($agrupadosPorProducto));
 
                 $resumenMensual[$numMes] = array_merge(['mes' => $numMes, 'nombre' => $nombreMes], $totMes);
 
