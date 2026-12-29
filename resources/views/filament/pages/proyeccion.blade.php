@@ -130,10 +130,16 @@
 
             {{-- Descarga de Reporte Anual --}}
             <div
-                style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;">
+                style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid rgba(128, 128, 128, 0.2); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 0.75rem;">
+                @if($this->esAdmin)
+                <div style="flex: 1; min-width: 260px;">
+                    {{ $this->vendedoresReporteForm }}
+                </div>
+                @else
                 <span style="font-size: 0.8rem; opacity: 0.75;">
                     Descargar resumen mensual (cantidad y monto) y total anual para {{ $this->anio }}:
                 </span>
+                @endif
                 <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
                     @if(! $this->esAdmin && $this->seller_id)
                     <x-filament::button wire:click="descargarCsv(false)" size="sm" color="success"
@@ -162,6 +168,14 @@
                     <x-filament::button wire:click="descargarPdf(true)" size="sm" color="primary"
                         icon="heroicon-o-document-arrow-down">
                         PDF Global
+                    </x-filament::button>
+                    <x-filament::button wire:click="descargarDetalleExcel" size="sm" color="warning"
+                        icon="heroicon-o-table-cells">
+                        Excel Detallado
+                    </x-filament::button>
+                    <x-filament::button wire:click="descargarDetallePdf" size="sm" color="warning"
+                        icon="heroicon-o-document-text">
+                        PDF Detallado
                     </x-filament::button>
                     @endif
                 </div>

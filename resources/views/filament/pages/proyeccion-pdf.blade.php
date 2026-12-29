@@ -107,6 +107,9 @@
                 <strong>
                     @if($esGlobal)
                         {{ !empty($lineaFiltro) ? "Línea: {$lineaFiltro}" : 'Todos los vendedores (Global)' }}
+                        @if(!empty($seleccionParcial))
+                            · Selección ({{ count($filas) }} vendedores)
+                        @endif
                     @else
                         {{ $vendedorNombre ?? 'Vendedor' }}
                     @endif

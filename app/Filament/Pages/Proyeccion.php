@@ -39,6 +39,13 @@ class Proyeccion extends Page
 
     public string $linea = 'todas';
 
+    /**
+     * IDs de vendedores seleccionados por el admin para filtrar los reportes globales/detallados.
+     *
+     * @var array<int, int|string>
+     */
+    public array $vendedores_reporte = [];
+
     public int $anio = 2026;
 
     public int $mes = 1;
@@ -136,6 +143,21 @@ class Proyeccion extends Page
             ->when($this->linea !== 'todas', fn ($q) => $q->where('linea', $this->linea))
             ->orderBy('nombre')
             ->get();
+    }
+
+    public function vendedoresReporteForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('vendedores_reporte')
+                    ->label('Vendedores para reporte (opcional)')
+                    ->placeholder('Todos los vendedores de la línea')
+                    ->multiple()
+                    ->searchable()
+                    ->options(fn (): array => $this->vendedoresFiltrados
+                        ->mapWithKeys(fn (Seller $s): array => [$s->id => "{$s->nombre} ({$s->linea})"])
+                        ->toArray()),
+            ]);
     }
 
     public function getMesesProperty(): array
@@ -430,11 +452,18 @@ class Proyeccion extends Page
     {
         if (! $this->esAdmin) {
             $this->linea = 'todas';
+            $this->vendedores_reporte = [];
 
             return;
         }
 
         $vendedores = $this->vendedoresFiltrados;
+        $idsPermitidos = $vendedores->pluck('id')->all();
+        $this->vendedores_reporte = array_values(array_filter(
+            $this->vendedores_reporte,
+            fn ($id) => in_array((int) $id, $idsPermitidos, true)
+        ));
+
         if (! $vendedores->contains('id', $this->seller_id)) {
             $this->seller_id = $vendedores->first()?->id;
             $this->updatedSellerId();
@@ -859,6 +888,7 @@ class Proyeccion extends Page
             'anio' => $datos['anio'],
             'esGlobal' => $datos['esGlobal'],
             'lineaFiltro' => $datos['lineaFiltro'],
+            'seleccionParcial' => $datos['seleccionParcial'],
             'vendedorNombre' => $datos['vendedorNombre'],
             'tipoCambio' => $datos['tipoCambio'],
             'meses' => $this->meses,
@@ -885,12 +915,77 @@ class Proyeccion extends Page
         return null;
     }
 
+    public function descargarDetalleExcel(): ?StreamedResponse
+    {
+        $datos = $this->prepararDatosReporteDetallado();
+        if ($datos === null) {
+            return null;
+        }
+
+        $sufijo = $datos['lineaFiltro'] ? str($datos['lineaFiltro'])->slug('_')->toString() : 'global';
+        $filename = "proyecciones_detallado_{$datos['anio']}_{$sufijo}.xls";
+
+        $html = view('filament.pages.proyeccion-detalle-reporte', [
+            'anio' => $datos['anio'],
+            'lineaFiltro' => $datos['lineaFiltro'],
+            'seleccionParcial' => $datos['seleccionParcial'],
+            'tipoCambio' => $datos['tipoCambio'],
+            'meses' => $this->meses,
+            'lineas' => $datos['lineas'],
+            'totalesGlobales' => $datos['totalesGlobales'],
+            'esExcel' => true,
+        ])->render();
+
+        return response()->streamDownload(function () use ($html): void {
+            echo "\xEF\xBB\xBF" . $html;
+        }, $filename, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+        ]);
+    }
+
+    public function descargarDetallePdf(): ?StreamedResponse
+    {
+        $datos = $this->prepararDatosReporteDetallado();
+        if ($datos === null) {
+            return null;
+        }
+
+        $html = view('filament.pages.proyeccion-detalle-reporte', [
+            'anio' => $datos['anio'],
+            'lineaFiltro' => $datos['lineaFiltro'],
+            'seleccionParcial' => $datos['seleccionParcial'],
+            'tipoCambio' => $datos['tipoCambio'],
+            'meses' => $this->meses,
+            'lineas' => $datos['lineas'],
+            'totalesGlobales' => $datos['totalesGlobales'],
+            'esExcel' => false,
+        ])->render();
+
+        $pdfFacade = 'Barryvdh\\DomPDF\\Facade\\Pdf';
+        if (class_exists($pdfFacade)) {
+            $sufijo = $datos['lineaFiltro'] ? str($datos['lineaFiltro'])->slug('_')->toString() : 'global';
+            $filename = "proyecciones_detallado_{$datos['anio']}_{$sufijo}.pdf";
+
+            return response()->streamDownload(function () use ($pdfFacade, $html): void {
+                echo $pdfFacade::loadHTML($html)->setPaper('a4', 'landscape')->output();
+            }, $filename, [
+                'Content-Type' => 'application/pdf',
+            ]);
+        }
+
+        $this->dispatch('imprimir-proyeccion-pdf', html: $html);
+
+        return null;
+    }
+
     /**
      * @return array{
      *     anio: int,
      *     esGlobal: bool,
      *     lineaFiltro: ?string,
+     *     seleccionParcial: bool,
      *     vendedorNombre: ?string,
+     *     tipoCambio: float,
      *     filas: array<int, array<string, mixed>>,
      *     totales: array<string, mixed>
      * }|null
@@ -907,6 +1002,9 @@ class Proyeccion extends Page
         $esGlobal = $esAdmin && $global;
         $sellerId = $esAdmin ? ($esGlobal ? null : $this->seller_id) : $user->seller_id;
         $lineaFiltro = $esGlobal && $this->linea !== 'todas' ? $this->linea : null;
+        $vendedoresSeleccionados = ($esGlobal && ! empty($this->vendedores_reporte))
+            ? array_values(array_filter(array_map('intval', $this->vendedores_reporte)))
+            : [];
 
         if (! $esGlobal && ! $sellerId) {
             Notification::make()
@@ -920,6 +1018,7 @@ class Proyeccion extends Page
         $sellers = Seller::query()
             ->when($sellerId !== null, fn ($q) => $q->where('id', $sellerId))
             ->when($lineaFiltro !== null, fn ($q) => $q->where('linea', $lineaFiltro))
+            ->when(! empty($vendedoresSeleccionados), fn ($q) => $q->whereIn('id', $vendedoresSeleccionados))
             ->orderBy('nombre')
             ->get();
 
@@ -1021,6 +1120,7 @@ class Proyeccion extends Page
             'anio' => $this->anio,
             'esGlobal' => $esGlobal,
             'lineaFiltro' => $lineaFiltro,
+            'seleccionParcial' => ! empty($vendedoresSeleccionados),
             'vendedorNombre' => $esGlobal ? null : $sellers->first()?->nombre,
             'tipoCambio' => $tc,
             'filas' => $filas,
@@ -1031,5 +1131,164 @@ class Proyeccion extends Page
     private function normalizarDivisa(?string $divisa): string
     {
         return strtoupper((string) $divisa) === 'USD' ? 'USD' : 'PEN';
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function prepararDatosReporteDetallado(): ?array
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        if (! $user || ! $this->esAdmin) {
+            return null;
+        }
+
+        $lineaFiltro = $this->linea !== 'todas' ? $this->linea : null;
+        $vendedoresSeleccionados = ! empty($this->vendedores_reporte)
+            ? array_values(array_filter(array_map('intval', $this->vendedores_reporte)))
+            : [];
+
+        $sellers = Seller::query()
+            ->when($lineaFiltro !== null, fn ($q) => $q->where('linea', $lineaFiltro))
+            ->when(! empty($vendedoresSeleccionados), fn ($q) => $q->whereIn('id', $vendedoresSeleccionados))
+            ->orderBy('linea')
+            ->orderBy('nombre')
+            ->get();
+
+        if ($sellers->isEmpty()) {
+            Notification::make()
+                ->title('No se encontraron vendedores para el reporte detallado')
+                ->warning()
+                ->send();
+
+            return null;
+        }
+
+        $tc = max(0.01, (float) $this->tipo_cambio);
+        $proyeccionesPorVendedor = Projection::query()
+            ->where('anio', $this->anio)
+            ->whereIn('seller_id', $sellers->pluck('id')->all())
+            ->with(['customer:id,razon_social', 'product:id,codigo,detalle,umd'])
+            ->orderBy('mes')
+            ->orderBy('customer_id')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('seller_id');
+
+        $lineasAgrupadas = [];
+        $totalesGlobales = [
+            'cantidad' => 0.0,
+            'monto_pen' => 0.0,
+            'monto_usd' => 0.0,
+            'monto_usd_en_pen' => 0.0,
+            'monto_total_pen' => 0.0,
+        ];
+
+        foreach ($sellers as $seller) {
+            $nombreLinea = trim((string) ($seller->linea ?? '')) !== '' ? (string) $seller->linea : 'Sin línea';
+
+            if (! isset($lineasAgrupadas[$nombreLinea])) {
+                $lineasAgrupadas[$nombreLinea] = [
+                    'linea' => $nombreLinea,
+                    'vendedores' => [],
+                    'totales' => [
+                        'cantidad' => 0.0,
+                        'monto_pen' => 0.0,
+                        'monto_usd' => 0.0,
+                        'monto_usd_en_pen' => 0.0,
+                        'monto_total_pen' => 0.0,
+                    ],
+                ];
+            }
+
+            $registrosVendedor = ($proyeccionesPorVendedor->get($seller->id) ?? collect())->groupBy('mes');
+            $resumenMensual = [];
+            $mesesDetalle = [];
+            $totalVendedor = [
+                'cantidad' => 0.0,
+                'monto_pen' => 0.0,
+                'monto_usd' => 0.0,
+                'monto_usd_en_pen' => 0.0,
+                'monto_total_pen' => 0.0,
+            ];
+
+            foreach ($this->meses as $numMes => $nombreMes) {
+                $itemsMes = $registrosVendedor->get($numMes) ?? collect();
+                $filasMes = [];
+                $totMes = [
+                    'cantidad' => 0.0,
+                    'monto_pen' => 0.0,
+                    'monto_usd' => 0.0,
+                    'monto_usd_en_pen' => 0.0,
+                    'monto_total_pen' => 0.0,
+                ];
+
+                foreach ($itemsMes as $proy) {
+                    $cantidad = (float) $proy->cantidad_proyectada;
+                    $precio = (float) ($proy->precio ?? 0);
+                    $divisa = $this->normalizarDivisa($proy->divisa);
+                    $totalOrigen = $cantidad * $precio;
+                    $totalSoles = $divisa === 'USD' ? $totalOrigen * $tc : $totalOrigen;
+
+                    $filasMes[] = [
+                        'cliente' => $proy->customer?->razon_social ?? 'Cliente no especificado',
+                        'producto' => ($proy->product?->codigo ? "[{$proy->product->codigo}] " : '') . ($proy->product?->detalle ?? 'Producto'),
+                        'unidad' => $proy->product?->umd ?? 'UND',
+                        'cantidad' => $cantidad,
+                        'precio' => $precio,
+                        'divisa' => $divisa,
+                        'total_origen' => $totalOrigen,
+                        'total_soles' => $totalSoles,
+                    ];
+
+                    $totMes['cantidad'] += $cantidad;
+                    if ($divisa === 'USD') {
+                        $totMes['monto_usd'] += $totalOrigen;
+                        $totMes['monto_usd_en_pen'] += $totalSoles;
+                    } else {
+                        $totMes['monto_pen'] += $totalOrigen;
+                    }
+                    $totMes['monto_total_pen'] += $totalSoles;
+                }
+
+                $resumenMensual[$numMes] = array_merge(['mes' => $numMes, 'nombre' => $nombreMes], $totMes);
+
+                if (! empty($filasMes)) {
+                    $mesesDetalle[$numMes] = [
+                        'mes' => $numMes,
+                        'nombre' => $nombreMes,
+                        'filas' => $filasMes,
+                        'totales' => $totMes,
+                    ];
+                }
+
+                foreach (['cantidad', 'monto_pen', 'monto_usd', 'monto_usd_en_pen', 'monto_total_pen'] as $campo) {
+                    $totalVendedor[$campo] += $totMes[$campo];
+                }
+            }
+
+            foreach (['cantidad', 'monto_pen', 'monto_usd', 'monto_usd_en_pen', 'monto_total_pen'] as $campo) {
+                $lineasAgrupadas[$nombreLinea]['totales'][$campo] += $totalVendedor[$campo];
+                $totalesGlobales[$campo] += $totalVendedor[$campo];
+            }
+
+            $lineasAgrupadas[$nombreLinea]['vendedores'][] = [
+                'nombre' => $seller->nombre,
+                'linea' => $nombreLinea,
+                'meses_detalle' => $mesesDetalle,
+                'resumen_mensual' => $resumenMensual,
+                'total_anual' => $totalVendedor,
+            ];
+        }
+
+        return [
+            'anio' => $this->anio,
+            'lineaFiltro' => $lineaFiltro,
+            'seleccionParcial' => ! empty($vendedoresSeleccionados),
+            'tipoCambio' => $tc,
+            'lineas' => array_values($lineasAgrupadas),
+            'totalesGlobales' => $totalesGlobales,
+        ];
     }
 }
