@@ -172,8 +172,10 @@
                                     <th class="center">Unidad</th>
                                     <th class="num">Cantidad</th>
                                     <th class="num">Precio Prom. (S/)</th>
+                                    <th class="num">Precio Prom. (US$)</th>
                                     <th class="center">Divisa</th>
-                                    <th class="num">Total en S/ (TC {{ number_format($tipoCambio, 2) }})</th>
+                                    <th class="num">Total (S/)</th>
+                                    <th class="num">Total (US$)</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -182,9 +184,11 @@
                                         <td>{{ $fila['producto'] }}</td>
                                         <td class="center">{{ $fila['unidad'] }}</td>
                                         <td class="num">{{ number_format($fila['cantidad'], 2) }}</td>
-                                        <td class="num">S/ {{ number_format($fila['precio'], 2) }}</td>
+                                        <td class="num">S/ {{ number_format($fila['precio_pen'], 2) }}</td>
+                                        <td class="num">US$ {{ number_format($fila['precio_usd'], 2) }}</td>
                                         <td class="center">{{ $fila['divisa'] }}</td>
-                                        <td class="num">S/ {{ number_format($fila['total_soles'], 2) }}</td>
+                                        <td class="num"><strong>S/ {{ number_format($fila['total_soles'], 2) }}</strong></td>
+                                        <td class="num"><strong>US$ {{ number_format($fila['total_dolares'], 2) }}</strong></td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -192,12 +196,13 @@
                                 <tr>
                                     <td colspan="2" class="num">TOTAL {{ mb_strtoupper($mesInfo['nombre']) }}:</td>
                                     <td class="num">{{ number_format($mesInfo['totales']['cantidad'], 2) }}</td>
-                                    <td colspan="2" class="num">
+                                    <td colspan="3" class="num">
                                         PEN: S/ {{ number_format($mesInfo['totales']['monto_pen'], 2) }} |
                                         USD: US$ {{ number_format($mesInfo['totales']['monto_usd'], 2) }} |
                                         Conv.: S/ {{ number_format($mesInfo['totales']['monto_usd_en_pen'], 2) }}
                                     </td>
                                     <td class="num">S/ {{ number_format($mesInfo['totales']['monto_total_pen'], 2) }}</td>
+                                    <td class="num">US$ {{ number_format($mesInfo['totales']['monto_total_pen'] / $tipoCambio, 2) }}</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -251,8 +256,10 @@
                                 <th class="center">Unidad</th>
                                 <th class="num">Cantidad Anual</th>
                                 <th class="num">Precio Prom. (S/)</th>
+                                <th class="num">Precio Prom. (US$)</th>
                                 <th class="center">Divisa</th>
                                 <th class="num">Total Anual (S/)</th>
+                                <th class="num">Total Anual (US$)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -261,9 +268,11 @@
                                     <td>{{ $prodAnual['producto'] }}</td>
                                     <td class="center">{{ $prodAnual['unidad'] }}</td>
                                     <td class="num">{{ number_format($prodAnual['cantidad'], 2) }}</td>
-                                    <td class="num">S/ {{ number_format($prodAnual['precio'], 2) }}</td>
+                                    <td class="num">S/ {{ number_format($prodAnual['precio_pen'], 2) }}</td>
+                                    <td class="num">US$ {{ number_format($prodAnual['precio_usd'], 2) }}</td>
                                     <td class="center">{{ $prodAnual['divisa'] }}</td>
                                     <td class="num"><strong>S/ {{ number_format($prodAnual['total_soles'], 2) }}</strong></td>
+                                    <td class="num"><strong>US$ {{ number_format($prodAnual['total_dolares'], 2) }}</strong></td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -271,11 +280,12 @@
                             <tr>
                                 <td colspan="2" class="num">TOTAL PRODUCTOS {{ mb_strtoupper($vendedor['nombre']) }}:</td>
                                 <td class="num">{{ number_format($vendedor['total_anual']['cantidad'], 2) }}</td>
-                                <td colspan="2" class="num">
+                                <td colspan="3" class="num">
                                     PEN: S/ {{ number_format($vendedor['total_anual']['monto_pen'], 2) }} |
                                     USD: US$ {{ number_format($vendedor['total_anual']['monto_usd'], 2) }}
                                 </td>
                                 <td class="num">S/ {{ number_format($vendedor['total_anual']['monto_total_pen'], 2) }}</td>
+                                <td class="num">US$ {{ number_format($vendedor['total_anual']['monto_total_pen'] / $tipoCambio, 2) }}</td>
                             </tr>
                         </tfoot>
                     </table>
@@ -313,8 +323,10 @@
                             <th class="center">Unidad</th>
                             <th class="num">Cantidad Total Mes</th>
                             <th class="num">Precio Prom. (S/)</th>
+                            <th class="num">Precio Prom. (US$)</th>
                             <th class="center">Divisa</th>
                             <th class="num">Total Mes (S/)</th>
+                            <th class="num">Total Mes (US$)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -323,9 +335,11 @@
                                 <td>{{ $fila['producto'] }}</td>
                                 <td class="center">{{ $fila['unidad'] }}</td>
                                 <td class="num">{{ number_format($fila['cantidad'], 2) }}</td>
-                                <td class="num">S/ {{ number_format($fila['precio'], 2) }}</td>
+                                <td class="num">S/ {{ number_format($fila['precio_pen'], 2) }}</td>
+                                <td class="num">US$ {{ number_format($fila['precio_usd'], 2) }}</td>
                                 <td class="center">{{ $fila['divisa'] }}</td>
                                 <td class="num"><strong>S/ {{ number_format($fila['total_soles'], 2) }}</strong></td>
+                                <td class="num"><strong>US$ {{ number_format($fila['total_dolares'], 2) }}</strong></td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -333,12 +347,13 @@
                         <tr>
                             <td colspan="2" class="num">TOTAL GLOBAL {{ mb_strtoupper($mesGlobal['nombre']) }}:</td>
                             <td class="num">{{ number_format($mesGlobal['totales']['cantidad'], 2) }}</td>
-                            <td colspan="2" class="num">
+                            <td colspan="3" class="num">
                                 PEN: S/ {{ number_format($mesGlobal['totales']['monto_pen'], 2) }} |
                                 USD: US$ {{ number_format($mesGlobal['totales']['monto_usd'], 2) }} |
                                 Conv.: S/ {{ number_format($mesGlobal['totales']['monto_usd_en_pen'], 2) }}
                             </td>
                             <td class="num">S/ {{ number_format($mesGlobal['totales']['monto_total_pen'], 2) }}</td>
+                            <td class="num">US$ {{ number_format($mesGlobal['totales']['monto_total_pen'] / $tipoCambio, 2) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -360,8 +375,10 @@
                         <th class="center">Unidad</th>
                         <th class="num">Cantidad Total Anual</th>
                         <th class="num">Precio Prom. (S/)</th>
+                        <th class="num">Precio Prom. (US$)</th>
                         <th class="center">Divisa</th>
                         <th class="num">Total Anual (S/)</th>
+                        <th class="num">Total Anual (US$)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -370,9 +387,11 @@
                             <td>{{ $prodGlobal['producto'] }}</td>
                             <td class="center">{{ $prodGlobal['unidad'] }}</td>
                             <td class="num">{{ number_format($prodGlobal['cantidad'], 2) }}</td>
-                            <td class="num">S/ {{ number_format($prodGlobal['precio'], 2) }}</td>
+                            <td class="num">S/ {{ number_format($prodGlobal['precio_pen'], 2) }}</td>
+                            <td class="num">US$ {{ number_format($prodGlobal['precio_usd'], 2) }}</td>
                             <td class="center">{{ $prodGlobal['divisa'] }}</td>
                             <td class="num"><strong>S/ {{ number_format($prodGlobal['total_soles'], 2) }}</strong></td>
+                            <td class="num"><strong>US$ {{ number_format($prodGlobal['total_dolares'], 2) }}</strong></td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -380,12 +399,13 @@
                     <tr>
                         <td colspan="2" class="num">TOTAL GLOBAL ANUAL {{ $anio }}:</td>
                         <td class="num">{{ number_format($totalesGlobales['cantidad'], 2) }}</td>
-                        <td colspan="2" class="num">
+                        <td colspan="3" class="num">
                             PEN: S/ {{ number_format($totalesGlobales['monto_pen'], 2) }} |
                             USD: US$ {{ number_format($totalesGlobales['monto_usd'], 2) }} |
                             Conv.: S/ {{ number_format($totalesGlobales['monto_usd_en_pen'], 2) }}
                         </td>
                         <td class="num">S/ {{ number_format($totalesGlobales['monto_total_pen'], 2) }}</td>
+                        <td class="num">US$ {{ number_format($totalesGlobales['monto_total_pen'] / $tipoCambio, 2) }}</td>
                     </tr>
                 </tfoot>
             </table>

@@ -1274,7 +1274,7 @@ class Proyeccion extends Page
                     $globalMensualTotales[$numMes]['monto_total_pen'] += $totalSoles;
                 }
 
-                $filasMes = $this->finalizarProductosConsolidados($agrupadosPorProducto);
+                $filasMes = $this->finalizarProductosConsolidados($agrupadosPorProducto, $tc);
                 $resumenMensual[$numMes] = array_merge(['mes' => $numMes, 'nombre' => $nombreMes], $totMes);
 
                 if (! empty($filasMes)) {
@@ -1301,14 +1301,14 @@ class Proyeccion extends Page
                 'linea' => $nombreLinea,
                 'meses_detalle' => $mesesDetalle,
                 'resumen_mensual' => $resumenMensual,
-                'resumen_productos_anual' => $this->finalizarProductosConsolidados($vendedorAnualProductos),
+                'resumen_productos_anual' => $this->finalizarProductosConsolidados($vendedorAnualProductos, $tc),
                 'total_anual' => $totalVendedor,
             ];
         }
 
         $resumenGlobalMensualProductos = [];
         foreach ($this->meses as $numMes => $nombreMes) {
-            $filasGlobalMes = $this->finalizarProductosConsolidados($globalMensualProductos[$numMes] ?? []);
+            $filasGlobalMes = $this->finalizarProductosConsolidados($globalMensualProductos[$numMes] ?? [], $tc);
             if (! empty($filasGlobalMes)) {
                 $resumenGlobalMensualProductos[$numMes] = [
                     'mes' => $numMes,
@@ -1326,7 +1326,7 @@ class Proyeccion extends Page
             'tipoCambio' => $tc,
             'lineas' => array_values($lineasAgrupadas),
             'resumenGlobalMensualProductos' => $resumenGlobalMensualProductos,
-            'resumenGlobalAnualProductos' => $this->finalizarProductosConsolidados($globalAnualProductos),
+            'resumenGlobalAnualProductos' => $this->finalizarProductosConsolidados($globalAnualProductos, $tc),
             'totalesGlobales' => $totalesGlobales,
         ];
     }
@@ -1367,14 +1367,15 @@ class Proyeccion extends Page
      * @param  array<string, array<string, mixed>>  $acumulado
      * @return array<int, array<string, mixed>>
      */
-    private function finalizarProductosConsolidados(array $acumulado): array
+    private function finalizarProductosConsolidados(array $acumulado, float $tc): array
     {
-        $lista = array_map(function (array $grupo): array {
+        $lista = array_map(function (array $grupo) use ($tc): array {
             $cantidad = $grupo['cantidad'];
             $totalSoles = $grupo['total_soles'];
+            $totalDolares = $totalSoles / $tc;
             $divisaLabel = match (true) {
-                $grupo['tiene_pen'] && $grupo['tiene_usd'] => 'PEN / USD → PEN',
-                $grupo['tiene_usd'] => 'USD → PEN',
+                $grupo['tiene_pen'] && $grupo['tiene_usd'] => 'PEN / USD',
+                $grupo['tiene_usd'] => 'USD',
                 default => 'PEN',
             };
 
@@ -1382,9 +1383,11 @@ class Proyeccion extends Page
                 'producto' => $grupo['producto'],
                 'unidad' => $grupo['unidad'],
                 'cantidad' => $cantidad,
-                'precio' => $cantidad > 0 ? $totalSoles / $cantidad : 0.0,
+                'precio_pen' => $cantidad > 0 ? $totalSoles / $cantidad : 0.0,
+                'precio_usd' => $cantidad > 0 ? $totalDolares / $cantidad : 0.0,
                 'divisa' => $divisaLabel,
                 'total_soles' => $totalSoles,
+                'total_dolares' => $totalDolares,
             ];
         }, array_values($acumulado));
 
