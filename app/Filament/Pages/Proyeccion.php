@@ -932,6 +932,8 @@ class Proyeccion extends Page
             'tipoCambio' => $datos['tipoCambio'],
             'meses' => $this->meses,
             'lineas' => $datos['lineas'],
+            'resumenGlobalMensualProductos' => $datos['resumenGlobalMensualProductos'],
+            'resumenGlobalAnualProductos' => $datos['resumenGlobalAnualProductos'],
             'totalesGlobales' => $datos['totalesGlobales'],
             'esExcel' => true,
         ])->render();
@@ -957,6 +959,8 @@ class Proyeccion extends Page
             'tipoCambio' => $datos['tipoCambio'],
             'meses' => $this->meses,
             'lineas' => $datos['lineas'],
+            'resumenGlobalMensualProductos' => $datos['resumenGlobalMensualProductos'],
+            'resumenGlobalAnualProductos' => $datos['resumenGlobalAnualProductos'],
             'totalesGlobales' => $datos['totalesGlobales'],
             'esExcel' => false,
         ])->render();
@@ -1177,6 +1181,9 @@ class Proyeccion extends Page
             ->groupBy('seller_id');
 
         $lineasAgrupadas = [];
+        $globalMensualProductos = [];
+        $globalMensualTotales = [];
+        $globalAnualProductos = [];
         $totalesGlobales = [
             'cantidad' => 0.0,
             'monto_pen' => 0.0,
@@ -1205,6 +1212,7 @@ class Proyeccion extends Page
             $registrosVendedor = ($proyeccionesPorVendedor->get($seller->id) ?? collect())->groupBy('mes');
             $resumenMensual = [];
             $mesesDetalle = [];
+            $vendedorAnualProductos = [];
             $totalVendedor = [
                 'cantidad' => 0.0,
                 'monto_pen' => 0.0,
@@ -1224,6 +1232,17 @@ class Proyeccion extends Page
                     'monto_total_pen' => 0.0,
                 ];
 
+                if (! isset($globalMensualTotales[$numMes])) {
+                    $globalMensualTotales[$numMes] = [
+                        'cantidad' => 0.0,
+                        'monto_pen' => 0.0,
+                        'monto_usd' => 0.0,
+                        'monto_usd_en_pen' => 0.0,
+                        'monto_total_pen' => 0.0,
+                    ];
+                    $globalMensualProductos[$numMes] = [];
+                }
+
                 foreach ($itemsMes as $proy) {
                     $cantidad = (float) $proy->cantidad_proyectada;
                     $precio = (float) ($proy->precio ?? 0);
@@ -1232,54 +1251,30 @@ class Proyeccion extends Page
                     $totalSoles = $divisa === 'USD' ? $totalOrigen * $tc : $totalOrigen;
 
                     $productKey = (string) $proy->product_id;
-                    if (! isset($agrupadosPorProducto[$productKey])) {
-                        $agrupadosPorProducto[$productKey] = [
-                            'producto' => ($proy->product?->codigo ? "[{$proy->product->codigo}] " : '') . ($proy->product?->detalle ?? 'Producto'),
-                            'unidad' => $proy->product?->umd ?? 'UND',
-                            'cantidad' => 0.0,
-                            'total_soles' => 0.0,
-                            'tiene_pen' => false,
-                            'tiene_usd' => false,
-                        ];
-                    }
+                    $productoNombre = ($proy->product?->codigo ? "[{$proy->product->codigo}] " : '') . ($proy->product?->detalle ?? 'Producto');
+                    $unidad = $proy->product?->umd ?? 'UND';
 
-                    $agrupadosPorProducto[$productKey]['cantidad'] += $cantidad;
-                    $agrupadosPorProducto[$productKey]['total_soles'] += $totalSoles;
-                    if ($divisa === 'USD') {
-                        $agrupadosPorProducto[$productKey]['tiene_usd'] = true;
-                    } else {
-                        $agrupadosPorProducto[$productKey]['tiene_pen'] = true;
-                    }
+                    $this->acumularProductoConsolidado($agrupadosPorProducto, $productKey, $productoNombre, $unidad, $cantidad, $totalSoles, $divisa);
+                    $this->acumularProductoConsolidado($vendedorAnualProductos, $productKey, $productoNombre, $unidad, $cantidad, $totalSoles, $divisa);
+                    $this->acumularProductoConsolidado($globalMensualProductos[$numMes], $productKey, $productoNombre, $unidad, $cantidad, $totalSoles, $divisa);
+                    $this->acumularProductoConsolidado($globalAnualProductos, $productKey, $productoNombre, $unidad, $cantidad, $totalSoles, $divisa);
 
                     $totMes['cantidad'] += $cantidad;
+                    $globalMensualTotales[$numMes]['cantidad'] += $cantidad;
                     if ($divisa === 'USD') {
                         $totMes['monto_usd'] += $totalOrigen;
                         $totMes['monto_usd_en_pen'] += $totalSoles;
+                        $globalMensualTotales[$numMes]['monto_usd'] += $totalOrigen;
+                        $globalMensualTotales[$numMes]['monto_usd_en_pen'] += $totalSoles;
                     } else {
                         $totMes['monto_pen'] += $totalOrigen;
+                        $globalMensualTotales[$numMes]['monto_pen'] += $totalOrigen;
                     }
                     $totMes['monto_total_pen'] += $totalSoles;
+                    $globalMensualTotales[$numMes]['monto_total_pen'] += $totalSoles;
                 }
 
-                $filasMes = array_map(function (array $grupo): array {
-                    $cantidad = $grupo['cantidad'];
-                    $totalSoles = $grupo['total_soles'];
-                    $divisaLabel = match (true) {
-                        $grupo['tiene_pen'] && $grupo['tiene_usd'] => 'PEN / USD → PEN',
-                        $grupo['tiene_usd'] => 'USD → PEN',
-                        default => 'PEN',
-                    };
-
-                    return [
-                        'producto' => $grupo['producto'],
-                        'unidad' => $grupo['unidad'],
-                        'cantidad' => $cantidad,
-                        'precio' => $cantidad > 0 ? $totalSoles / $cantidad : 0.0,
-                        'divisa' => $divisaLabel,
-                        'total_soles' => $totalSoles,
-                    ];
-                }, array_values($agrupadosPorProducto));
-
+                $filasMes = $this->finalizarProductosConsolidados($agrupadosPorProducto);
                 $resumenMensual[$numMes] = array_merge(['mes' => $numMes, 'nombre' => $nombreMes], $totMes);
 
                 if (! empty($filasMes)) {
@@ -1306,8 +1301,22 @@ class Proyeccion extends Page
                 'linea' => $nombreLinea,
                 'meses_detalle' => $mesesDetalle,
                 'resumen_mensual' => $resumenMensual,
+                'resumen_productos_anual' => $this->finalizarProductosConsolidados($vendedorAnualProductos),
                 'total_anual' => $totalVendedor,
             ];
+        }
+
+        $resumenGlobalMensualProductos = [];
+        foreach ($this->meses as $numMes => $nombreMes) {
+            $filasGlobalMes = $this->finalizarProductosConsolidados($globalMensualProductos[$numMes] ?? []);
+            if (! empty($filasGlobalMes)) {
+                $resumenGlobalMensualProductos[$numMes] = [
+                    'mes' => $numMes,
+                    'nombre' => $nombreMes,
+                    'filas' => $filasGlobalMes,
+                    'totales' => $globalMensualTotales[$numMes],
+                ];
+            }
         }
 
         return [
@@ -1316,7 +1325,71 @@ class Proyeccion extends Page
             'seleccionParcial' => ! empty($vendedoresSeleccionados),
             'tipoCambio' => $tc,
             'lineas' => array_values($lineasAgrupadas),
+            'resumenGlobalMensualProductos' => $resumenGlobalMensualProductos,
+            'resumenGlobalAnualProductos' => $this->finalizarProductosConsolidados($globalAnualProductos),
             'totalesGlobales' => $totalesGlobales,
         ];
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $acumulado
+     */
+    private function acumularProductoConsolidado(
+        array &$acumulado,
+        string $productKey,
+        string $producto,
+        string $unidad,
+        float $cantidad,
+        float $totalSoles,
+        string $divisa
+    ): void {
+        if (! isset($acumulado[$productKey])) {
+            $acumulado[$productKey] = [
+                'producto' => $producto,
+                'unidad' => $unidad,
+                'cantidad' => 0.0,
+                'total_soles' => 0.0,
+                'tiene_pen' => false,
+                'tiene_usd' => false,
+            ];
+        }
+
+        $acumulado[$productKey]['cantidad'] += $cantidad;
+        $acumulado[$productKey]['total_soles'] += $totalSoles;
+        if ($divisa === 'USD') {
+            $acumulado[$productKey]['tiene_usd'] = true;
+        } else {
+            $acumulado[$productKey]['tiene_pen'] = true;
+        }
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $acumulado
+     * @return array<int, array<string, mixed>>
+     */
+    private function finalizarProductosConsolidados(array $acumulado): array
+    {
+        $lista = array_map(function (array $grupo): array {
+            $cantidad = $grupo['cantidad'];
+            $totalSoles = $grupo['total_soles'];
+            $divisaLabel = match (true) {
+                $grupo['tiene_pen'] && $grupo['tiene_usd'] => 'PEN / USD → PEN',
+                $grupo['tiene_usd'] => 'USD → PEN',
+                default => 'PEN',
+            };
+
+            return [
+                'producto' => $grupo['producto'],
+                'unidad' => $grupo['unidad'],
+                'cantidad' => $cantidad,
+                'precio' => $cantidad > 0 ? $totalSoles / $cantidad : 0.0,
+                'divisa' => $divisaLabel,
+                'total_soles' => $totalSoles,
+            ];
+        }, array_values($acumulado));
+
+        usort($lista, fn (array $a, array $b): int => strcasecmp($a['producto'], $b['producto']));
+
+        return $lista;
     }
 }
